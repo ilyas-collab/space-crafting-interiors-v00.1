@@ -34,8 +34,8 @@ btn.addEventListener('click',async()=>{
     else if(c.includes('api-key-not-valid')||c.includes('invalid-api-key'))t='Firebase API key is invalid or restricted.';
     else if(c.includes('invalid-email'))t='Please enter a valid email address.';
     else if(c.includes('user-not-found')||c.includes('invalid-credential')||c.includes('wrong-password'))t='Email or password is incorrect.';
-    else if(c.includes('network')||err instanceof TypeError)t='Could not load Firebase. Check your internet connection and reload the page.';
-    else if(err?.message)t='Login error: '+err.message;
+    else if(c.includes('network'))t='Firebase network error. Check your connection and reload the page.';
+    else if(err?.message)t='Firebase load error: '+err.message;
     show(t);
   }finally{btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-arrow-right-to-bracket"></i> Sign in'}
 });
