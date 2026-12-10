@@ -1,5 +1,6 @@
 console.log('admin.js loaded v20-scoped-orders');
-import { db, auth, firebaseConfig } from "./firebase.js";
+import { db, auth, app } from "./firebase.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-functions.js";
 
 import {
     doc,
@@ -14,9 +15,7 @@ import {
     addDoc as firestoreAddDoc,
     deleteField
 } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
-import { signOut as firebaseSignOut, sendPasswordResetEmail as firebaseSendPasswordResetEmail, createUserWithEmailAndPassword as firebaseCreateUserWithEmailAndPassword, updateProfile as firebaseUpdateProfile, updateEmail as firebaseUpdateEmail } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
-import { getAuth as getSecondaryAuth } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
+import { signOut as firebaseSignOut, sendPasswordResetEmail as firebaseSendPasswordResetEmail, updateProfile as firebaseUpdateProfile, updateEmail as firebaseUpdateEmail } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 
 // One quiet progress rail covers every Firebase read/write/auth request.
 let pendingFirebaseTasks=0;
@@ -48,9 +47,12 @@ const deleteDoc=(...args)=>trackFirebaseTask(firestoreDeleteDoc,args);
 const addDoc=(...args)=>trackFirebaseTask(firestoreAddDoc,args);
 const signOut=(...args)=>trackFirebaseTask(firebaseSignOut,args);
 const sendPasswordResetEmail=(...args)=>trackFirebaseTask(firebaseSendPasswordResetEmail,args);
-const createUserWithEmailAndPassword=(...args)=>trackFirebaseTask(firebaseCreateUserWithEmailAndPassword,args);
 const updateProfile=(...args)=>trackFirebaseTask(firebaseUpdateProfile,args);
 const updateEmail=(...args)=>trackFirebaseTask(firebaseUpdateEmail,args);
+const functions=getFunctions(app,'us-central1');
+const callCreateStaff=httpsCallable(functions,'createStaffAccount');
+const callUpdateStaff=httpsCallable(functions,'updateStaffAccount');
+const callRemoveStaff=httpsCallable(functions,'removeStaffAccount');
 // TEAM ACCESS
 window.businessSettings={name:'Space Crafting Interiors',currency:'GBP'};
 window.invoiceSettings={footer:'Thank you for choosing Space Crafting Interiors.',terms:''};
@@ -76,7 +78,6 @@ async function customerRecordId(ownerUid,phone){
     const digest=await crypto.subtle.digest('SHA-256',bytes);
     return `${ownerUid}_${Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')}`;
 }
-let teamAuth;try{const teamApp=initializeApp(firebaseConfig,'comfortFurnitureTeamManager');teamAuth=getSecondaryAuth(teamApp);}catch(e){console.warn('Team auth manager unavailable',e);}
 function applyRoleUI_legacy(){const admin=isAdmin(),manager=isManager();document.querySelectorAll('[data-admin-only]').forEach(el=>el.hidden=!admin);document.querySelectorAll('[data-manager-only]').forEach(el=>el.hidden=!manager);const name=window.currentProfile?.name||(auth.currentUser?.email||'').split('@')[0]||'Member';const labels={admin:'Administrator',manager:'Manager',sales:'Sales',viewer:'Viewer',user:'Member'};const role=labels[userRole()]||'Member';document.querySelectorAll('.profile-info h4,.navbar-user strong').forEach(el=>el.textContent=name);document.querySelectorAll('.profile-info p,.navbar-user small').forEach(el=>el.textContent=role);document.querySelectorAll('.avatar,.mini-avatar').forEach(el=>{const p=name.trim().split(/\s+/);el.textContent=(p[0]?.[0]||'T')+(p.length>1?p[p.length-1][0]:'');});}
 
 function applyRoleUI(){
@@ -1572,7 +1573,7 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.2.1/fi
 onAuthStateChanged(auth, async (user)=>{
   window.__adminAuthReady = true;
   if(!user){
-    window.location.href='login.html';
+    window.location.replace('login.html');
     return;
   }
   try{
@@ -1854,7 +1855,6 @@ function renderCustomersPage_legacy(){
         });
 }
 
-function renderTeamPage_legacy(){const page=document.getElementById('teamPage');if(!page||!isAdmin())return;const body=page.querySelector('#teamUsersBody');if(!body)return;body.innerHTML='<tr><td colspan="5" class="team-empty">Loading team accounts…</td></tr>';getDocs(collection(db,'users')).then(snapshot=>{const users=[];snapshot.forEach(d=>{const u=d.data()||{};if(u.role!=='admin')users.push({uid:d.id,...u})});users.sort((a,b)=>String(a.name||a.email).localeCompare(String(b.name||b.email)));body.innerHTML=users.length?users.map(u=>`<tr><td><strong>${escapeHtml(u.name||'Member')}</strong><small>${escapeHtml(u.email||'')}</small></td><td><span class="team-role">Team Member</span></td><td><span class="team-status ${u.active===false?'off':'on'}">${u.active===false?'Inactive':'Active'}</span></td><td>${escapeHtml(u.createdAt?new Date(u.createdAt).toLocaleDateString():'Ã¢â‚¬â€')}</td><td class="team-actions"><button type="button" data-reset-user="${escapeHtml(u.email||'')}"><i class="fa-solid fa-key"></i></button><button type="button" data-toggle-user="${escapeHtml(u.uid)}" data-active="${u.active===false?'false':'true'}"><i class="fa-solid fa-${u.active===false?'user-check':'user-slash'}"></i></button></td></tr>`).join(''):'<tr><td colspan="5" class="team-empty">No team accounts yet. Create the first one above.</td></tr>';body.querySelectorAll('[data-reset-user]').forEach(b=>b.addEventListener('click',async()=>{try{await sendPasswordResetEmail(auth,b.dataset.resetUser);showAdminToast('Password reset email sent to '+b.dataset.resetUser,'success')}catch(e){showAdminToast(e.message||'Could not send reset email.','error')}}));body.querySelectorAll('[data-toggle-user]').forEach(b=>b.addEventListener('click',async()=>{try{const active=b.dataset.active==='true';await updateDoc(doc(db,'users',b.dataset.toggleUser),{active:!active,updatedAt:new Date().toISOString()});renderTeamPage()}catch(e){showAdminToast(e.message||'Could not update account.','error')}}))}).catch(err=>{console.error(err);body.innerHTML='<tr><td colspan="5" class="team-empty">Unable to load team accounts.</td></tr>'});const form=document.getElementById('createTeamForm');if(form&&!form.dataset.bound){form.dataset.bound='1';form.addEventListener('submit',async e=>{e.preventDefault();const name=document.getElementById('teamName').value.trim(),email=document.getElementById('teamEmail').value.trim().toLowerCase(),password=document.getElementById('teamPassword').value,role=document.getElementById('teamRole')?.value||'user',commissionRate=Number(document.getElementById('teamCommissionRate')?.value||0),status=document.getElementById('teamCreateMessage');if(!name||!email||password.length<6){status.textContent='Enter a name, valid email and password of at least 6 characters.';status.className='team-message error';return}const btn=form.querySelector('button[type="submit"]');btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Creating…';try{if(!teamAuth)throw new Error('Team account manager could not start.');const cred=await createUserWithEmailAndPassword(teamAuth,email,password);await setDoc(doc(db,'users',cred.user.uid),{name,email,role,commissionRate,active:true,createdAt:new Date().toISOString(),createdBy:currentUid(),createdByName:window.currentProfile?.name||auth.currentUser?.email||'Administrator'});await signOut(teamAuth);form.reset();status.textContent='Team account created successfully.';status.className='team-message success';renderTeamPage()}catch(err){console.error(err);status.textContent=err?.code?.includes('email-already-in-use')?'That email already has an account.':err.message||'Could not create the account.';status.className='team-message error'}finally{btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-user-plus"></i> Create Team Account'}})}}
 
 function roleKeyForStaff(user){return user.role==='admin'||user.role==='Administrator'||user.role==='owner'?'admin':user.role==='manager'&&Number(user.hierarchyVersion||0)>=2?'manager':user.role==='team_leader'||user.role==='manager'?'team_leader':'user';}
 function canManageStaffAccount(user){
@@ -1895,10 +1895,10 @@ function openStaffAccountEditor(user,users){
     const close=()=>modal.remove();modal.querySelector('.quick-order-close').onclick=close;modal.querySelector('#staffEditCancel').onclick=close;modal.addEventListener('click',event=>{if(event.target===modal)close();});
     modal.querySelector('#staffAccountEditForm').addEventListener('submit',async event=>{
         event.preventDefault();const role=roleSelect.value,managerUid=role==='manager'||role==='admin'?user.uid:(managerSelect.value||currentUid()),leaderUid=role==='team_leader'||role==='manager'||role==='admin'?user.uid:(leaderSelect.value||managerUid);
-        const changes={name:modal.querySelector('#staffEditName').value.trim(),role,teamId:managerUid,managerUid,leaderUid,commissionRate:Number(modal.querySelector('#staffEditCommission').value||0),active:modal.querySelector('#staffEditActive').checked,updatedAt:new Date().toISOString(),...(role==='manager'?{hierarchyVersion:2}:{hierarchyVersion:deleteField()})};
+        const changes={name:modal.querySelector('#staffEditName').value.trim(),role,teamId:managerUid,managerUid,leaderUid,commissionRate:Number(modal.querySelector('#staffEditCommission').value||0),active:modal.querySelector('#staffEditActive').checked};
         if(!changes.name){showAdminToast('Enter a display name.','error');return;}
         const button=modal.querySelector('[type="submit"]');button.disabled=true;
-        try{await updateDoc(doc(db,'users',user.uid),changes);await setDoc(doc(db,'staffDirectory',user.uid),staffDirectoryRecord(user.uid,{...user,...changes}),{merge:true});await setupOrderAssignments();await writeAudit('Staff account updated',user.uid,{role,managerUid,leaderUid,active:changes.active});showAdminToast('Staff account updated.','success');close();renderTeamPage();}
+        try{await callUpdateStaff({uid:user.uid,...changes});await setupOrderAssignments();await writeAudit('Staff account updated',user.uid,{role,managerUid,leaderUid,active:changes.active});showAdminToast('Staff account updated.','success');close();renderTeamPage();}
         catch(error){showAdminToast(error.message||'Could not update account.','error');button.disabled=false;}
     });
 }
@@ -1947,21 +1947,14 @@ function renderTeamPage(){
             const password=document.getElementById('teamPassword')?.value||'';
             const role=roleSelect?.value||'user';
             const message=document.getElementById('teamCreateMessage');
-            if(!teamAuth){showAdminToast('Team account creation is unavailable.','error');return;}
             try{
-                const credential=await createUserWithEmailAndPassword(teamAuth,email,password);
-                const uid=credential.user.uid;
-                const managerUid=role==='manager'||role==='admin'?uid:(parentManager?.value||window.currentProfile?.managerUid||(userRole()==='manager'?currentUid():window.currentProfile?.teamId||currentUid()));
-                const leaderUid=role==='team_leader'||role==='manager'||role==='admin'?uid:(parentLeader?.value||managerUid);
-                const teamId=managerUid;
-                const newUserProfile={
-                    name,email,role,...(role==='manager'?{hierarchyVersion:2}:{}),teamId,managerUid,leaderUid,commissionRate:Number(document.getElementById('teamCommissionRate')?.value||0),
-                    active:true,createdAt:new Date().toISOString(),createdBy:currentUid(),createdByName:window.currentProfile?.name||auth.currentUser?.email||'Administrator'
-                };
-                await setDoc(doc(db,'users',uid),newUserProfile);
-                await setDoc(doc(db,'staffDirectory',uid),staffDirectoryRecord(uid,newUserProfile));
+                if(!name||!email||password.length<8)throw new Error('Enter a name, valid email and password of at least 8 characters.');
+                const managerUid=role==='manager'||role==='admin'?currentUid():(parentManager?.value||'');
+                const leaderUid=role==='team_leader'||role==='manager'||role==='admin'?currentUid():(parentLeader?.value||managerUid);
+                const result=await callCreateStaff({name,email,password,role,managerUid,leaderUid,commissionRate:Number(document.getElementById('teamCommissionRate')?.value||0)});
+                const uid=result.data.uid;
                 await setupOrderAssignments();
-                await writeAudit('Team account created',uid,{email,role,teamId});
+                await writeAudit('Team account created',uid,{email,role,teamId:managerUid});
                 form.reset();
                 if(message) message.textContent=`${role==='admin'?'Administrator':role==='manager'?'Manager':role==='team_leader'?'Team Leader':'Member'} account created.`;
                 showAdminToast('Account created successfully.','success');
@@ -1969,7 +1962,7 @@ function renderTeamPage(){
             }catch(error){
                 if(message) message.textContent=error.message||'Unable to create account.';
                 showAdminToast(error.message||'Unable to create account.','error');
-            }finally{if(teamAuth?.currentUser)try{await signOut(teamAuth);}catch(signOutError){console.warn('Secondary account sign-out failed',signOutError);}}
+            }
         },true);
     }
 
@@ -2003,13 +1996,13 @@ function renderTeamPage(){
         }));
         body.querySelectorAll('[data-toggle-user]').forEach(button=>button.addEventListener('click',async()=>{
             const user=users.find(item=>item.uid===button.dataset.toggleUser);if(!canManageStaffAccount(user))return;
-            try{const active=button.dataset.active!=='true';await updateDoc(doc(db,'users',button.dataset.toggleUser),{active,updatedAt:new Date().toISOString()});await setDoc(doc(db,'staffDirectory',button.dataset.toggleUser),{active},{merge:true});await setupOrderAssignments();await writeAudit('Team account access changed',button.dataset.toggleUser,{active});renderTeamPage();}
+            try{const active=button.dataset.active!=='true';await callUpdateStaff({uid:user.uid,name:user.name||user.email||'Staff',role:roleKeyForStaff(user),managerUid:user.managerUid||user.teamId||user.uid,leaderUid:user.leaderUid||user.uid,commissionRate:Number(user.commissionRate||0),active});await setupOrderAssignments();await writeAudit('Team account access changed',button.dataset.toggleUser,{active});renderTeamPage();}
             catch(error){showAdminToast(error.message||'Could not update account.','error');}
         }));
         body.querySelectorAll('[data-delete-user]').forEach(button=>button.addEventListener('click',async()=>{
             const user=users.find(item=>item.uid===button.dataset.deleteUser);if(!canManageStaffAccount(user))return;
-            if(!(await showProfessionalConfirm(`Remove ${user?.name||'this staff member'}'s profile and dashboard access? Their existing orders will remain. The staff member's sign-in may still work outside this app.`,'Remove staff profile','Remove profile'))) return;
-            try{await writeAudit('Team account profile removed',button.dataset.deleteUser,{});await deleteDoc(doc(db,'users',button.dataset.deleteUser));await deleteDoc(doc(db,'staffDirectory',button.dataset.deleteUser));await setupOrderAssignments();showAdminToast('Staff profile and dashboard access removed.','success');renderTeamPage();}
+            if(!(await showProfessionalConfirm(`Permanently remove ${user?.name||'this staff member'}'s sign-in and profile? Their existing orders will remain.`,'Remove staff account','Remove account'))) return;
+            try{await callRemoveStaff({uid:button.dataset.deleteUser});await setupOrderAssignments();showAdminToast('Staff sign-in and profile removed.','success');renderTeamPage();}
             catch(error){showAdminToast(error.message||'Could not remove account.','error');}
         }));
     }).catch(error=>{
