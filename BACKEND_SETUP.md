@@ -1,22 +1,35 @@
-# Firebase backend setup
+# Free backend deployment (Vercel + Firebase)
 
-The Vercel site remains static. Firebase Cloud Functions now handles creating, editing, disabling, and removing staff accounts. The callable functions verify the signed-in Firebase user and read the caller's current `users/{uid}` profile on the server; a role sent by the browser is never trusted.
+The staff account API runs as Vercel serverless functions. Firebase Admin SDK credentials are read only from Vercel's private `FIREBASE_SERVICE_ACCOUNT` environment variable. Each request must have a valid Firebase ID token, and the server checks the caller's current active Administrator profile in Firestore.
 
-## Deploy once
+## Files in the GitHub repository
 
-1. Install Node.js 22 and the Firebase CLI (`npm install -g firebase-tools`).
-2. In the project folder, sign into the Firebase CLI: `firebase login`.
-3. Link this folder to the existing Firebase project: `firebase use --add` and select `comfort-furniture-4a5cc`.
-4. From the project folder, deploy the backend and Firestore rules: `firebase deploy --only functions,firestore:rules`.
-5. Confirm the Functions deployment completed in the Firebase console. The Firebase project needs the Blaze plan to deploy Cloud Functions; review billing and set a budget alert before deployment.
-6. Push the repository changes to GitHub and let Vercel redeploy the static files. Vercel does not host these Firebase functions.
+- Replace `admin.html` and `js/admin.js` with the updated local files.
+- Add `api/staff/create.js`, `api/staff/update.js`, and `api/staff/remove.js`.
+- Add `lib/firebaseAdmin.js`.
+- Replace the root `package.json` and `firebase.json` with the updated versions.
+- Keep `firestore.rules` at the repository root.
+- The Firebase `functions/` folder is not used by this deployment. Do not run `firebase deploy --only functions`.
 
-The `firebase.json` file deploys the existing `firestore.rules` from this repository. If you have newer rules already published in the Firebase console, review/merge them before deploying this file.
+Vercel Hobby includes serverless functions within its included usage limits: https://vercel.com/docs/plans/hobby
 
-## Security notes
+## Configure the private Firebase credential in Vercel
 
-- Keep `functions/` in GitHub; never commit a service-account key. Firebase supplies the Admin SDK credentials to deployed Functions.
-- The current administrator must already have a `users/{uid}` document with `role: "admin"` (or an existing supported admin alias) and must not have `active: false`.
-- Creating a staff account now requires a password of at least 8 characters.
-- `admin.html` is still a static file, so its HTML source can be downloaded by visitors. The page stays hidden until Firebase Auth and the Firestore account profile finish loading. Firestore Rules and server-side functions enforce access to business data and privileged account changes.
-- App Check is not enforced by these functions yet because the site's reCAPTCHA/App Check site key has not been configured in the browser app. Add and verify an App Check provider in Firebase before enabling `enforceAppCheck` on the functions.
+1. In Firebase Console, open Project settings → Service accounts → Generate new private key. Save the downloaded JSON securely on your computer.
+2. In Vercel, open this project → Settings → Environment Variables.
+3. Add an environment variable named `FIREBASE_SERVICE_ACCOUNT`.
+4. Paste the complete contents of the service-account JSON file as its value. Select Production (and Preview if needed), then save.
+5. Never upload this JSON file to GitHub, Vercel source files, or chat. If it is accidentally exposed, delete/revoke that service-account key in Google Cloud IAM and create a replacement.
+6. Redeploy the latest Vercel deployment so the function receives the variable.
+
+The Firebase Admin SDK uses this private credential to verify Firebase ID tokens and make privileged Firebase changes from the backend. Keep it private: https://firebase.google.com/docs/admin/setup and https://firebase.google.com/docs/auth/admin/verify-id-tokens
+
+## Publish Firestore rules on Spark
+
+Firebase rules are separate from the Vercel API and can be deployed without deploying Cloud Functions. From the project folder run:
+
+```powershell
+firebase.cmd deploy --only firestore:rules
+```
+
+Review the local `firestore.rules` before deployment because this command publishes that file to the Firebase project.
