@@ -1298,6 +1298,11 @@ function updateDashboardCharts(orders, periodDays = 7){
         document.querySelectorAll('.menu li').forEach(li=>li.classList.remove('active'));
         const activeLink = document.querySelector(`.menu a[data-page="${page}"]`);
         if(activeLink) activeLink.parentElement.classList.add('active');
+        document.querySelectorAll('.mobile-bottom-nav a[data-page]').forEach(link=>{
+            link.classList.toggle('is-active',link.dataset.page===page);
+            if(link.dataset.page===page)link.setAttribute('aria-current','page');
+            else link.removeAttribute('aria-current');
+        });
         document.querySelectorAll('.page').forEach(p=>{
             p.classList.remove('active-page');
             p.hidden = true;
@@ -1567,8 +1572,30 @@ function setupAdminControls(){
 
     const mobileBtn=document.querySelector('.mobile-menu-btn');
     const sidebar=document.querySelector('aside');
-    mobileBtn?.addEventListener('click',()=> sidebar?.classList.toggle('mobile-open'));
-    document.querySelectorAll('.menu a').forEach(a=>a.addEventListener('click',()=>sidebar?.classList.remove('mobile-open')));
+    const moreBtn=document.querySelector('.mobile-more-btn');
+    const drawerBackdrop=document.querySelector('.mobile-drawer-backdrop');
+    const mobileSearch=document.querySelector('.top-search');
+    const globalSearch=document.getElementById('globalSearchInput');
+    mobileSearch?.addEventListener('click',event=>{
+        if(window.matchMedia('(max-width: 700px)').matches&&event.target!==globalSearch)globalSearch?.focus();
+    });
+    const setDrawerOpen=open=>{
+        sidebar?.classList.toggle('mobile-open',open);
+        document.body.classList.toggle('mobile-nav-open',open);
+        mobileBtn?.setAttribute('aria-expanded',String(open));
+        moreBtn?.setAttribute('aria-expanded',String(open));
+    };
+    mobileBtn?.addEventListener('click',()=>setDrawerOpen(!sidebar?.classList.contains('mobile-open')));
+    moreBtn?.addEventListener('click',()=>setDrawerOpen(!sidebar?.classList.contains('mobile-open')));
+    drawerBackdrop?.addEventListener('click',()=>setDrawerOpen(false));
+    document.addEventListener('keydown',event=>{if(event.key==='Escape')setDrawerOpen(false);});
+    document.querySelectorAll('.menu a').forEach(a=>a.addEventListener('click',()=>setDrawerOpen(false)));
+    document.querySelector('.mobile-bottom-nav')?.addEventListener('click',event=>{
+        const link=event.target.closest('a[data-page]');
+        if(!link)return;
+        event.preventDefault();
+        showAdminPage(link.dataset.page);
+    });
 
     // Chart period button is functional: cycle 7/30/90 days.
     const period=document.querySelector('.chart-period');
