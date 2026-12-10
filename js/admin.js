@@ -1,6 +1,5 @@
 console.log('admin.js loaded v20-scoped-orders');
-import { db, auth, app } from "./firebase.js";
-import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-functions.js";
+import { db, auth } from "./firebase.js";
 
 import {
     doc,
@@ -49,10 +48,22 @@ const signOut=(...args)=>trackFirebaseTask(firebaseSignOut,args);
 const sendPasswordResetEmail=(...args)=>trackFirebaseTask(firebaseSendPasswordResetEmail,args);
 const updateProfile=(...args)=>trackFirebaseTask(firebaseUpdateProfile,args);
 const updateEmail=(...args)=>trackFirebaseTask(firebaseUpdateEmail,args);
-const functions=getFunctions(app,'us-central1');
-const callCreateStaff=httpsCallable(functions,'createStaffAccount');
-const callUpdateStaff=httpsCallable(functions,'updateStaffAccount');
-const callRemoveStaff=httpsCallable(functions,'removeStaffAccount');
+async function callStaffApi(action,payload){
+    const user=auth.currentUser;
+    if(!user)throw new Error('Please sign in again.');
+    const token=await user.getIdToken();
+    const response=await fetch(`/api/staff/${action}`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`},
+        body:JSON.stringify(payload)
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.error||'Server could not complete the request.');
+    return result;
+}
+const callCreateStaff=payload=>callStaffApi('create',payload);
+const callUpdateStaff=payload=>callStaffApi('update',payload);
+const callRemoveStaff=payload=>callStaffApi('remove',payload);
 // TEAM ACCESS
 window.businessSettings={name:'Space Crafting Interiors',currency:'GBP'};
 window.invoiceSettings={footer:'Thank you for choosing Space Crafting Interiors.',terms:''};
@@ -1952,7 +1963,7 @@ function renderTeamPage(){
                 const managerUid=role==='manager'||role==='admin'?currentUid():(parentManager?.value||'');
                 const leaderUid=role==='team_leader'||role==='manager'||role==='admin'?currentUid():(parentLeader?.value||managerUid);
                 const result=await callCreateStaff({name,email,password,role,managerUid,leaderUid,commissionRate:Number(document.getElementById('teamCommissionRate')?.value||0)});
-                const uid=result.data.uid;
+                const uid=result.uid;
                 await setupOrderAssignments();
                 await writeAudit('Team account created',uid,{email,role,teamId:managerUid});
                 form.reset();
