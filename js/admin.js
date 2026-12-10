@@ -97,6 +97,7 @@ function applyRoleUI(){
     document.querySelectorAll('.profile-info h4,.navbar-user strong').forEach(el=>el.textContent=name);
     document.querySelectorAll('.profile-info p,.navbar-user small').forEach(el=>el.textContent=role);
     document.querySelectorAll('.avatar,.mini-avatar').forEach(el=>{const parts=name.trim().split(/\s+/);el.textContent=(parts[0]?.[0]||'T')+(parts.length>1?parts[parts.length-1][0]:'');});
+    document.body.classList.remove('role-pending');
 }
 
 const STATUS_SEQUENCE = ['Pending','Delivered','Cancelled'];
