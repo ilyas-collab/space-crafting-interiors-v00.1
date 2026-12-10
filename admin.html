@@ -1762,10 +1762,26 @@ body.modal-open{overflow:hidden}
   .header-actions .top-search{min-width:90px;flex-basis:90px;}
   .top-search .search-input::placeholder{font-size:10px;}
 }
-</style><style>.team-readonly{font-size:10px;color:var(--muted);white-space:nowrap}</style></head>
+</style><style>.team-readonly{font-size:10px;color:var(--muted);white-space:nowrap}</style><style id="loading-transition-styles">
+#appProgress{position:fixed;inset:0 0 auto;height:3px;z-index:10050;pointer-events:none;opacity:0;transition:opacity .18s ease}
+#appProgress.is-active{opacity:1}
+#appProgress span{display:block;width:38%;height:100%;background:linear-gradient(90deg,#60a5fa,#a78bfa,#34d399);box-shadow:0 0 14px rgba(96,165,250,.55);transform:translateX(-110%)}
+#appProgress.is-active span{animation:app-progress-sweep 1.1s ease-in-out infinite}
+@keyframes app-progress-sweep{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+#adminBootLoading{position:fixed;inset:0;z-index:10040;display:grid;place-items:center;background:rgba(7,17,31,.96);backdrop-filter:blur(12px);transition:opacity .32s ease,visibility .32s ease}
+#adminBootLoading.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+#adminBootLoading .boot-card{display:grid;justify-items:center;gap:13px;padding:28px 34px;border:1px solid rgba(148,163,184,.18);border-radius:20px;background:rgba(15,23,42,.82);box-shadow:0 24px 70px rgba(0,0,0,.3);color:#e2e8f0;font:600 14px/1.5 Inter,system-ui,sans-serif}
+#adminBootLoading .boot-spinner{width:34px;height:34px;border:3px solid rgba(96,165,250,.2);border-top-color:#60a5fa;border-right-color:#a78bfa;border-radius:50%;animation:app-boot-spin .8s linear infinite}
+@keyframes app-boot-spin{to{transform:rotate(360deg)}}
+.page.active-page,main .page.active{animation:app-page-enter .22s ease both}
+@keyframes app-page-enter{from{opacity:.45;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#appProgress,#adminBootLoading,.page.active-page,main .page.active{animation:none!important;transition:none!important}#appProgress span{animation:none!important}}
+</style>
+</head>
 
 
 <body>
+<div id="appProgress" aria-hidden="true"><span></span></div><div id="adminBootLoading" role="status" aria-live="polite"><div class="boot-card"><span class="boot-spinner" aria-hidden="true"></span><span>Preparing your workspace…</span></div></div>
 
 
 <!-- SIDEBAR -->
@@ -2493,7 +2509,11 @@ Configure admin settings and save preferences locally.
   window.__adminAuthReady = false;
   window.__adminProfileReady = false;
   window.__adminOrdersReady = false;
+  window.__hideAdminBootLoading = function() {
+    document.getElementById('adminBootLoading')?.classList.add('is-hidden');
+  };
   window.__showAdminBootError = function(message) {
+    window.__hideAdminBootLoading();
     let notice = document.getElementById('adminBootError');
     if (!notice) {
       notice = document.createElement('div');
