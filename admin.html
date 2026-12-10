@@ -2463,7 +2463,7 @@ Browse customer records and jump to order history.
 </div>
 
 <!-- TEAM ACCOUNTS PAGE -->
-<div id="teamPage" class="page" data-admin-only><div class="team-hero"><div><div class="sales-eyebrow"><i class="fa-solid fa-user-group"></i> Team & Permissions</div><h2>Team Accounts</h2><p>Only Administrators can add, rename, deactivate or remove staff accounts. Other roles can select active staff from the order assignment lists.</p></div></div><div class="team-grid"><div class="team-card"><h3>Create team account</h3><p>Create a staff login within your role’s team permissions.</p><form id="createTeamForm"><div class="team-field"><label for="teamName">Full name</label><input id="teamName" required placeholder="e.g. Ali Khan"></div><div class="team-field"><label for="teamEmail">Email address</label><input id="teamEmail" type="email" required placeholder="ali@example.com"></div><div class="team-field"><label for="teamPassword">Temporary password</label><input id="teamPassword" type="password" minlength="6" required placeholder="At least 6 characters"></div>
+<div id="teamPage" class="page" data-admin-only><div class="team-hero"><div><div class="sales-eyebrow"><i class="fa-solid fa-user-group"></i> Team & Permissions</div><h2>Team Accounts</h2><p>Only Administrators can add, rename, deactivate or remove staff accounts. Other roles can select active staff from the order assignment lists.</p></div></div><div class="team-grid"><div class="team-card"><h3>Create team account</h3><p>Create a staff login within your role’s team permissions.</p><form id="createTeamForm"><div class="team-field"><label for="teamName">Full name</label><input id="teamName" required placeholder="e.g. Ali Khan"></div><div class="team-field"><label for="teamEmail">Email address</label><input id="teamEmail" type="email" required placeholder="ali@example.com"></div><div class="team-field"><label for="teamPassword">Temporary password</label><input id="teamPassword" type="password" minlength="8" required placeholder="At least 8 characters"></div>
 <div class="team-field"><label for="teamRole">Role</label><select id="teamRole"><option value="user">Member</option><option value="team_leader">Team Leader</option><option value="manager">Manager</option><option value="admin">Administrator</option></select></div><div class="team-field" id="teamParentManagerWrap" hidden><label for="teamParentManager">Manager</label><select id="teamParentManager"><option value="">Select Manager</option></select></div><div class="team-field" id="teamParentLeaderWrap" hidden><label for="teamParentLeader">Team Leader</label><select id="teamParentLeader"><option value="">Select Team Leader</option></select></div>
 <div class="team-field"><label for="teamCommissionRate">Commission rate (%)</label><input id="teamCommissionRate" type="number" min="0" max="100" step="0.1" value="0"></div><button class="team-create-btn" type="submit"><i class="fa-solid fa-user-plus"></i> Create Team Account</button><div id="teamCreateMessage" class="team-message"></div></form></div><div class="team-card"><h3>Staff directory</h3><p>Only Administrators can add, rename, deactivate or remove staff accounts. Other roles can select active staff in order assignments.</p><div class="team-table-wrap"><table class="team-table"><thead><tr><th>Team member</th><th>Role</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead><tbody id="teamUsersBody"><tr><td colspan="5" class="team-empty">Open Team Accounts to load staff.</td></tr></tbody></table></div></div></div></div>
 
@@ -2587,7 +2587,7 @@ Configure admin settings and save preferences locally.
 @media(max-width:680px){.edit-modal-backdrop{align-items:flex-start;padding:10px}.edit-modal{width:100%;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);padding:17px;border-radius:17px}.edit-modal-header{align-items:flex-start;gap:10px}.edit-modal-header h2{font-size:16px}.edit-grid{grid-template-columns:minmax(0,1fr);gap:13px}.edit-grid .full-width{grid-column:auto}}
 </style>
 <style id="open-orders-card-polish">.ops-order-link{width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer}.ops-order-link:hover{border-color:rgba(214,182,111,.48);background:rgba(214,182,111,.08)}.ops-order-link:focus-visible{outline:2px solid #D6B66F;outline-offset:2px}.ops-order-link>span:first-child{min-width:0;overflow:hidden}.ops-order-link strong,.ops-order-link small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style>
-<script type="module" src="js/admin.js?v=30" onerror="window.__showAdminBootError('The management page could not finish loading. Please refresh and try again.');"></script>
+<script type="module" src="js/admin.js?v=31" onerror="window.__showAdminBootError('The management page could not finish loading. Please refresh and try again.');"></script>
 <script type="module" src="js/business_hub.js?v=3"></script>
 
 <script type="module">
@@ -2597,7 +2597,7 @@ import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/
 onAuthStateChanged(auth,(user)=>{
 
   if(!user){
-    window.location.href="login.html";
+    window.location.replace("login.html");
   }
 
 });
