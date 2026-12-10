@@ -766,7 +766,7 @@ function renderOrders(orders){
             <td>${escapeHtml(order.paymentMethod || 'â€”')}</td>
             <td class="${calculateBalance(order) > 0 ? 'balance-due' : 'balance-paid'}">${formatAmount(calculateBalance(order))}</td>
             <td>${Array.isArray(order.tags)&&order.tags.length?`<div class="order-tags">${order.tags.map(t=>`<span>${escapeHtml(t)}</span>`).join('')}</div>`:''}<span class="badge ${statusClass}">${escapeHtml(normalizeOrderStatus(order.status))}</span>${order.archived ? '<div class="status-reason" style="color:#FBBF24"><strong>Archived</strong> Historical record</div>' : ''}${order.status === 'Cancelled' && getCancellationReason(order) ? `<div class="status-reason"><strong>Reason of Cancellation</strong>${escapeHtml(getCancellationReason(order))}</div>` : order.status === 'Rescheduled' && (getRescheduleReason(order) || order.rescheduleDate) ? `<div class="status-reason"><strong>Rescheduled</strong>${escapeHtml(getRescheduleReason(order) || 'Date updated')}<br><strong>New Delivery Date:</strong> ${escapeHtml(order.rescheduleDate || order.expectedDeliveryDateTime || 'Not set')}</div>` : ''}</td>
-            <td><div class="table-actions"><button class="editBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="Edit order" aria-label="Edit order ${escapeHtml(order.id)}"><i class="fa-solid fa-pen-to-square"></i></button><button class="invoiceBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="Print invoice" aria-label="Print invoice for ${escapeHtml(order.id)}"><i class="fa-solid fa-file-invoice"></i></button>${deleteAction}</div></td>
+            <td><div class="table-actions"><button class="viewOrderBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="View full order" aria-label="View full order ${escapeHtml(order.id)}"><i class="fa-solid fa-eye"></i></button><button class="editBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="Edit order" aria-label="Edit order ${escapeHtml(order.id)}"><i class="fa-solid fa-pen-to-square"></i></button><button class="invoiceBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="Print invoice" aria-label="Print invoice for ${escapeHtml(order.id)}"><i class="fa-solid fa-file-invoice"></i></button>${deleteAction}</div></td>
         `;
         tbody.appendChild(tr);
     });
@@ -801,6 +801,9 @@ function renderOrders(orders){
 
     document.querySelectorAll('.editBtn').forEach(btn => {
         btn.addEventListener('click', () => openEditOrder((window._orders || []).find(item => item.id === btn.dataset.id)));
+    });
+    document.querySelectorAll('.viewOrderBtn').forEach(btn => {
+        btn.addEventListener('click', () => openViewOrder((window._orders || []).find(item => item.id === btn.dataset.id)));
     });
 }
 
@@ -931,13 +934,15 @@ function openEditOrder(order){
         </form>
       </div>`;
     document.body.appendChild(modal);
+    document.body.classList.add('modal-open');
     modal.querySelector('#editPaymentMethod').value=order.paymentMethod||'Cash on Delivery';
     modal.querySelector('#editStatus').value=normalizeOrderStatus(order.status);
     const editSaveButton=modal.querySelector('#editOrderForm [type="submit"]');editSaveButton.disabled=true;
     populateEditOrderAssignments(modal,order).then(()=>{editSaveButton.disabled=false;}).catch(error=>{console.error('Order assignment options failed',error);showAdminToast('Could not load staff assignment options. Please close and try again.','error');});
-    const close = () => modal.remove();
+    const close = () => { modal.remove(); document.body.classList.remove('modal-open'); };
     modal.querySelector('.close-edit-btn').addEventListener('click', close);
     modal.addEventListener('click', event => { if(event.target === modal) close(); });
+    modal.querySelector('#editCustomer')?.focus({preventScroll:true});
     modal.querySelector('#editOrderForm').addEventListener('submit', async event => {
         event.preventDefault();
         const saveButton = event.currentTarget.querySelector('[type="submit"]');
@@ -1019,6 +1024,43 @@ function openEditOrder(order){
             saveButton.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Changes';
         }
     });
+}
+
+function openViewOrder(order){
+    if(!order)return;
+    document.getElementById('orderViewModal')?.remove();
+    const booking=formatOrderDateTime(order.bookingDateTime||order.createdAt||order.updated);
+    const delivery=formatOrderDateTime(order.expectedDeliveryDateTime);
+    const status=normalizeOrderStatus(order.status);
+    const products=order.productDetails||((Array.isArray(order.products)&&order.products.length)?order.products.map(item=>`${item.name||item.sku||'Product'}${item.quantity?` × ${item.quantity}`:''}`).join('\n'):'');
+    const history=(Array.isArray(order.statusHistory)?order.statusHistory:[]).slice().reverse().map(item=>`<div class="order-view-history-item"><span class="order-view-history-dot"></span><div><strong>${escapeHtml(normalizeOrderStatus(item.status))}</strong><small>${escapeHtml(formatHistoryDate(item.at))}${item.actorName?` · ${escapeHtml(item.actorName)}`:''}</small>${item.reason?`<p>${escapeHtml(item.reason)}</p>`:''}</div></div>`).join('');
+    const field=(label,value,extra='')=>`<div class="order-view-field ${extra}"><span>${label}</span><strong>${escapeHtml(value||'Not provided')}</strong></div>`;
+    const modal=document.createElement('div');
+    modal.id='orderViewModal';modal.className='order-view-backdrop';
+    modal.innerHTML=`<section class="order-view-modal" role="dialog" aria-modal="true" aria-labelledby="orderViewTitle">
+      <header class="order-view-header"><div><span class="order-view-kicker"><i class="fa-solid fa-receipt"></i> Complete order</span><h2 id="orderViewTitle">${escapeHtml(order.customer||'Customer')}</h2><p>${escapeHtml(order.id||'')}</p></div><button class="order-view-close" type="button" aria-label="Close order details"><i class="fa-solid fa-xmark"></i></button></header>
+      <div class="order-view-scroll">
+        <div class="order-view-status-row"><span class="sales-status ${salesStatusClass(status)}">${escapeHtml(status)}</span><span class="payment-badge ${String(order.paymentStatus||'Unpaid').toLowerCase().replace(/\s+/g,'-')}">${escapeHtml(order.paymentStatus||derivePaymentStatus(order.totalAmount,order.paidAmount,order.paymentStatus))}</span><span class="order-view-booked">Booked ${escapeHtml(booking.date)}</span></div>
+        <section class="order-view-section"><h3><i class="fa-solid fa-user"></i> Customer & delivery</h3><div class="order-view-grid">${field('Customer name',order.customer)}${field('Phone',order.phone)}${field('Email',order.email)}${field('Full address',order.address,'wide')}${field('Floor',order.floorNumber)}${field('Postcode',order.postcode)}${field('Booking date',booking.full)}${field('Expected delivery',delivery.full)}</div></section>
+        <section class="order-view-section"><h3><i class="fa-solid fa-box-open"></i> Product details</h3><div class="order-view-long-text">${escapeHtml(products||'No product details saved.')}</div></section>
+        <section class="order-view-section"><h3><i class="fa-solid fa-sterling-sign"></i> Payment summary</h3><div class="order-view-grid order-view-money">${field('Total',formatAmount(order.totalAmount))}${field('Paid',formatAmount(order.paidAmount||0))}${field('Balance due',formatAmount(calculateBalance(order)))}${field('Payment method',order.paymentMethod)}</div></section>
+        <section class="order-view-section"><h3><i class="fa-solid fa-people-group"></i> Team assignment</h3><div class="order-view-grid">${field('Manager',order.managerName)}${field('Team Leader',order.teamLeaderName||order.leaderName)}${field('Member',order.memberName||order.assignedToName)}</div></section>
+        ${status==='Cancelled'?`<section class="order-view-section"><h3><i class="fa-solid fa-circle-exclamation"></i> Cancellation</h3><div class="order-view-long-text">${escapeHtml(getCancellationReason(order)||'No cancellation reason provided.')}</div></section>`:''}
+        ${status==='Rescheduled'?`<section class="order-view-section"><h3><i class="fa-solid fa-calendar-days"></i> Rescheduling</h3><div class="order-view-grid">${field('New delivery date',salesDisplayDate(order.rescheduleDate||order.expectedDeliveryDateTime))}${field('Reason',getRescheduleReason(order))}</div></section>`:''}
+        ${order.notes?`<section class="order-view-section"><h3><i class="fa-solid fa-note-sticky"></i> Order notes</h3><div class="order-view-long-text">${escapeHtml(order.notes)}</div></section>`:''}
+        <section class="order-view-section"><h3><i class="fa-solid fa-clock-rotate-left"></i> Status history</h3><div class="order-view-history">${history||'<p class="order-view-muted">No status history recorded.</p>'}</div></section>
+      </div>
+      <footer class="order-view-footer"><button class="order-view-print" type="button"><i class="fa-solid fa-file-invoice"></i> Print invoice</button><button class="order-view-edit" type="button"><i class="fa-solid fa-pen-to-square"></i> Edit order</button></footer>
+    </section>`;
+    document.body.appendChild(modal);
+    const close=()=>{modal.remove();document.removeEventListener('keydown',onKey);};
+    const onKey=event=>{if(event.key==='Escape')close();};
+    modal.querySelector('.order-view-close').addEventListener('click',close);
+    modal.addEventListener('click',event=>{if(event.target===modal)close();});
+    modal.querySelector('.order-view-print').addEventListener('click',()=>printInvoice(order));
+    modal.querySelector('.order-view-edit').addEventListener('click',()=>{close();openEditOrder(order);});
+    document.addEventListener('keydown',onKey);
+    modal.querySelector('.order-view-close').focus();
 }
 
 function printInvoice_legacy(order){
@@ -1356,6 +1398,9 @@ function updateDashboardCharts(orders, periodDays = 7){
             target.innerHTML = `<div style="color:#EF4444;padding:16px">Error loading page: ${err.message || err}</div>`;
         }
     }
+    // The mobile dock is wired outside this setup closure; expose only these
+    // two navigation actions so its controls can use the existing page flow.
+    window.__showAdminPage = showAdminPage;
 
     // --- Quick Order Actions: create/update/edit without page scrolling -------
     function closeQuickOrderModal(){
@@ -1385,11 +1430,13 @@ function updateDashboardCharts(orders, periodDays = 7){
           <div class="quick-order-content"></div>
         </div>`;
         document.body.appendChild(modal);
+        document.body.classList.add('modal-open');
         modal.querySelector('.quick-order-content').appendChild(box);
         modal.querySelector('.quick-order-close').addEventListener('click',closeQuickOrderModal);
         modal.addEventListener('click',e=>{if(e.target===modal)closeQuickOrderModal();});
         document.getElementById('customerName')?.focus();
     }
+    window.__openQuickOrderForm = openQuickOrderForm;
     function openQuickEditOrders(){
         closeQuickOrderModal();
         showAdminPage('orders');
@@ -1452,7 +1499,13 @@ function showProfessionalNotice(message,title='Done',type='success'){
         const icon=type==='error'?'fa-circle-exclamation':'fa-circle-check';
         modal.innerHTML=`<div class="quick-order-modal professional-notice" role="alertdialog" aria-modal="true" aria-labelledby="professionalNoticeTitle"><div class="quick-order-modal-header"><span class="notice-icon ${type}"><i class="fa-solid ${icon}"></i></span><h2 id="professionalNoticeTitle">${escapeHtml(title)}</h2></div><p>${escapeHtml(message)}</p><button class="btn notice-ok" type="button">Done</button></div>`;
         document.body.appendChild(modal);
-        const finish=()=>{modal.remove();resolve();};
+        let finished=false;
+        const finish=()=>{if(finished)return;finished=true;clearTimeout(autoDismiss);modal.remove();resolve();};
+        let touchStartX=0,touchStartY=0;
+        const notice=modal.querySelector('.professional-notice');
+        notice.addEventListener('pointerdown',event=>{touchStartX=event.clientX;touchStartY=event.clientY;event.currentTarget.setPointerCapture?.(event.pointerId);});
+        notice.addEventListener('pointerup',event=>{const dx=event.clientX-touchStartX,dy=event.clientY-touchStartY;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy))finish();});
+        const autoDismiss=setTimeout(finish,5000);
         modal.querySelector('.notice-ok').addEventListener('click',finish);
         modal.addEventListener('click',event=>{if(event.target===modal)finish();});
         modal.querySelector('.notice-ok').focus();
@@ -1542,8 +1595,13 @@ window.showLogoutModal=showLogoutModal;
 function showAdminToast(message,type='success'){
   let toast=document.getElementById('adminToast');
   if(!toast){toast=document.createElement('div');toast.id='adminToast';toast.className='admin-toast';document.body.appendChild(toast);}
-  toast.className='admin-toast '+type; toast.innerHTML=`<i class="fa-solid ${type==='error'?'fa-circle-exclamation':'fa-circle-check'}"></i><span>${escapeHtml(message)}</span>`;
-  clearTimeout(window._adminToastTimer); window._adminToastTimer=setTimeout(()=>toast.classList.remove('show'),3500);
+  toast.className='admin-toast '+type; toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');toast.style.pointerEvents='auto';toast.style.touchAction='pan-y';toast.innerHTML=`<i class="fa-solid ${type==='error'?'fa-circle-exclamation':'fa-circle-check'}"></i><span>${escapeHtml(message)}</span>`;
+  if(!toast.dataset.swipeBound){
+    toast.dataset.swipeBound='1';let startX=0,startY=0;
+    toast.addEventListener('pointerdown',event=>{startX=event.clientX;startY=event.clientY;event.currentTarget.setPointerCapture?.(event.pointerId);});
+    toast.addEventListener('pointerup',event=>{const dx=event.clientX-startX,dy=event.clientY-startY;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)){clearTimeout(window._adminToastTimer);toast.classList.remove('show');}});
+  }
+  clearTimeout(window._adminToastTimer); window._adminToastTimer=setTimeout(()=>toast.classList.remove('show'),5000);
   requestAnimationFrame(()=>toast.classList.add('show'));
 }
 
@@ -1592,9 +1650,18 @@ function setupAdminControls(){
     document.querySelectorAll('.menu a').forEach(a=>a.addEventListener('click',()=>setDrawerOpen(false)));
     document.querySelector('.mobile-bottom-nav')?.addEventListener('click',event=>{
         const link=event.target.closest('a[data-page]');
-        if(!link)return;
-        event.preventDefault();
-        showAdminPage(link.dataset.page);
+        if(link){
+            event.preventDefault();
+            // Use the same menu route as the desktop navigation so all page
+            // permissions, active states and page hooks stay in sync.
+            const menuLink=document.querySelector(`.menu a[data-page="${CSS.escape(link.dataset.page)}"]`);
+            if(menuLink)menuLink.click();else window.__showAdminPage?.(link.dataset.page);
+            return;
+        }
+        if(event.target.closest('[data-mobile-create]')){
+            event.preventDefault();
+            window.__openQuickOrderForm?.('create');
+        }
     });
 
     // Chart period button is functional: cycle 7/30/90 days.
@@ -1662,7 +1729,7 @@ function salesMonthLabel(key){
     return new Date(year, month-1, 1).toLocaleDateString(undefined,{month:'long',year:'numeric'});
 }
 function salesDisplayDate(value){
-    if(!value) return 'Ã¢â‚¬â€';
+    if(!value) return 'Not set';
     const d = new Date(value);
     if(Number.isNaN(d.getTime())) return String(value);
     return d.toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'});
@@ -1699,19 +1766,33 @@ function renderSalesPage(orders){
         const count=document.getElementById('salesOrderCount'); if(count) count.textContent=items.length;
         const delivered=document.getElementById('salesDeliveredCount'); if(delivered) delivered.textContent=items.filter(o=>o.status==='Delivered').length;
         const cancelled=document.getElementById('salesCancelledCount'); if(cancelled) cancelled.textContent=items.filter(o=>o.status==='Cancelled').length;
-        if(!items.length){ body.innerHTML='<tr><td colspan="10" class="sales-empty"><i class="fa-solid fa-file-circle-xmark" style="font-size:24px;display:block;margin-bottom:8px"></i>No sales/orders in this month.</td></tr>'; return; }
-        body.innerHTML=items.map((order,index)=>`<tr>
-            <td>${index+1}</td>
-            <td><strong>${escapeHtml(order.customer||'Ã¢â‚¬â€')}</strong><div style="color:var(--muted);font-size:11px;margin-top:3px">${escapeHtml(order.id||'')}</div></td>
-            <td>${escapeHtml(order.postcode||'Ã¢â‚¬â€')}</td>
-            <td>${salesDisplayDate(order.bookingDateTime||order.createdAt||order.updated)}</td>
-            <td>${salesDisplayDate(order.expectedDeliveryDateTime)}</td>
+        if(!items.length){ body.innerHTML='<tr><td colspan="20" class="sales-empty"><i class="fa-solid fa-file-circle-xmark" style="font-size:24px;display:block;margin-bottom:8px"></i>No sales/orders in this month.</td></tr>'; return; }
+        body.innerHTML=items.map((order,index)=>{
+            const products=order.productDetails||((Array.isArray(order.products)&&order.products.length)?order.products.map(item=>`${item.name||item.sku||'Product'}${item.quantity?` x ${item.quantity}`:''}`).join(', '):'Not provided');
+            const paymentStatus=order.paymentStatus||derivePaymentStatus(order.totalAmount,order.paidAmount,order.paymentStatus);
+            return `<tr>
+              <td class="sales-number-cell">${index+1}</td>
+              <td><strong class="sales-id">${escapeHtml(order.id||'')}</strong></td>
+              <td><strong>${escapeHtml(order.customer||'Not provided')}</strong></td>
+              <td>${escapeHtml(order.phone||'Not provided')}</td>
+              <td class="sales-wrap-cell">${escapeHtml(order.address||'Not provided')}</td>
+              <td>${escapeHtml(order.floorNumber||'—')}</td>
+              <td>${escapeHtml(order.postcode||'—')}</td>
+              <td class="sales-wrap-cell sales-products-cell">${escapeHtml(products)}</td>
+              <td>${escapeHtml(salesDisplayDate(order.bookingDateTime||order.createdAt||order.updated))}</td>
+              <td>${escapeHtml(salesDisplayDate(order.expectedDeliveryDateTime))}</td>
+              <td>${escapeHtml(order.managerName||'—')}</td>
+              <td>${escapeHtml(order.teamLeaderName||order.leaderName||'—')}</td>
+              <td>${escapeHtml(order.memberName||order.assignedToName||'—')}</td>
               <td><span class="sales-status ${salesStatusClass(order.status)}">${escapeHtml(normalizeOrderStatus(order.status))}</span></td>
-            <td><span class="payment-badge ${String(order.paymentStatus||'Unpaid').toLowerCase().replace(/\s+/g,'-')}">${escapeHtml(order.paymentStatus||'Unpaid')}</span></td>
-            <td>${formatAmount(order.paidAmount||0)}</td>
-            <td class="${calculateBalance(order)>0?'balance-due':'balance-paid'}">${formatAmount(calculateBalance(order))}</td>
-            <td>${order.status==='Cancelled' ? escapeHtml(getCancellationReason(order)||'Not provided') : 'Ã¢â‚¬â€'}</td>
-        </tr>`).join('');
+              <td class="sales-money-cell">${formatAmount(order.totalAmount)}</td>
+              <td>${escapeHtml(order.paymentMethod||'Not provided')}</td>
+              <td><span class="payment-badge ${String(paymentStatus).toLowerCase().replace(/\s+/g,'-')}">${escapeHtml(paymentStatus)}</span></td>
+              <td class="sales-money-cell">${formatAmount(order.paidAmount||0)}</td>
+              <td class="sales-money-cell ${calculateBalance(order)>0?'balance-due':'balance-paid'}">${formatAmount(calculateBalance(order))}</td>
+              <td class="sales-wrap-cell">${order.status==='Cancelled'?escapeHtml(getCancellationReason(order)||'Not provided'):'—'}</td>
+            </tr>`;
+        }).join('');
     };
     if(!select.dataset.bound){ select.dataset.bound='true'; select.addEventListener('change',draw); }
     const currentDownload=document.getElementById('downloadCurrentSalesBtn');
@@ -1722,47 +1803,43 @@ function renderSalesPage(orders){
 }
 function salesWorkbookRows(items){
     return items.map((order,index)=>[
-        index+1,
-        order.customer || '',
-        order.postcode || '',
-        salesDisplayDate(order.bookingDateTime||order.createdAt||order.updated),
-        salesDisplayDate(order.expectedDeliveryDateTime),
-        normalizeOrderStatus(order.status),
-        order.paymentStatus || derivePaymentStatus(order.totalAmount, order.paidAmount, order.paymentStatus),
-        Number(order.paidAmount)||0,
-        calculateBalance(order),
-        getCancellationReason(order)
+        index+1,order.id||'',order.customer||'',order.phone||'',order.address||'',order.floorNumber||'',order.postcode||'',
+        order.productDetails||((Array.isArray(order.products)?order.products:[]).map(item=>`${item.name||item.sku||'Product'}${item.quantity?` x ${item.quantity}`:''}`).join(', ')),
+        salesDisplayDate(order.bookingDateTime||order.createdAt||order.updated),salesDisplayDate(order.expectedDeliveryDateTime),
+        order.managerName||'',order.teamLeaderName||order.leaderName||'',order.memberName||order.assignedToName||'',normalizeOrderStatus(order.status),
+        Number(order.totalAmount)||0,order.paymentMethod||'',order.paymentStatus||derivePaymentStatus(order.totalAmount,order.paidAmount,order.paymentStatus),
+        Number(order.paidAmount)||0,calculateBalance(order),order.status==='Cancelled'?getCancellationReason(order):''
     ]);
 }
 function styleSalesSheet(ws, rowCount){
-    ws['!cols']=[{wch:6},{wch:28},{wch:15},{wch:17},{wch:17},{wch:24},{wch:18},{wch:15},{wch:15},{wch:34}];
+    ws['!cols']=[{wch:6},{wch:22},{wch:24},{wch:17},{wch:34},{wch:10},{wch:13},{wch:42},{wch:18},{wch:18},{wch:22},{wch:22},{wch:22},{wch:15},{wch:15},{wch:22},{wch:19},{wch:15},{wch:17},{wch:34}];
     ws['!freeze']={xSplit:0,ySplit:3};
-    if(rowCount>3) ws['!autofilter']={ref:`A3:J${rowCount}`};
+    if(rowCount>3) ws['!autofilter']={ref:`A3:T${rowCount}`};
     const range=XLSX.utils.decode_range(ws['!ref']);
-    for(let c=0;c<=9;c++){
+    for(let c=0;c<=19;c++){
         const cell=ws[XLSX.utils.encode_cell({r:0,c})];
         if(cell) cell.s={font:{bold:true,color:'FFFFFF',sz:12},fill:{fgColor:{rgb:'2563EB'}},alignment:{vertical:'center'}};
         const header=ws[XLSX.utils.encode_cell({r:2,c})];
         if(header) header.s={font:{bold:true,color:'FFFFFF',sz:11},fill:{fgColor:{rgb:'0F172A'}},alignment:{vertical:'center'}};
     }
     for(let r=3;r<=range.e.r;r++){
-        const statusCell=ws[`G${r}`];
+        const statusCell=ws[`N${r}`];
         if(statusCell){
-            let fill='3B82F6'; let color='FFFFFF';
-            if(statusCell.v==='Delivered'){fill='059669';} else if(statusCell.v==='Cancelled'){fill='DC2626';} else if(statusCell.v==='Pending'){fill='D97706';}
+            let fill='3B82F6'; const color='FFFFFF';
+            if(statusCell.v==='Delivered')fill='059669'; else if(statusCell.v==='Cancelled')fill='DC2626'; else if(statusCell.v==='Pending')fill='D97706';
             statusCell.s={font:{bold:true,color},fill:{fgColor:{rgb:fill}},alignment:{horizontal:'center'}};
         }
-        for(let c=0;c<=9;c++){
+        for(let c=0;c<=19;c++){
             const cell=ws[XLSX.utils.encode_cell({r,c})];
-            if(cell && !cell.s) cell.s={alignment:{vertical:'center'}};
+            if(cell && !cell.s) cell.s={alignment:{vertical:'center',wrapText:true}};
         }
     }
     ws['!rows']=[{hpt:28},{hpt:6},{hpt:22}];
 }
 function buildSalesSheet(items,label){
-    const rows=[['SPACE CRAFTING INTERIORS Ã¢â‚¬â€ SALES SHEET'],[label],['#','Customer Name','Postcode','Booking Date','Delivery Date','Status','Payment Status',`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`,'Cancellation Reason'],...salesWorkbookRows(items)];
+    const rows=[['SPACE CRAFTING INTERIORS - SALES SHEET'],[label],['#','Order ID','Customer Name','Phone','Address','Floor','Postcode','Product Details','Booking Date','Delivery Date','Manager','Team Leader','Member','Status',`Total (${businessCurrencySymbol()})`,'Payment Method','Payment Status',`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`,'Cancellation'],...salesWorkbookRows(items)];
     const ws=XLSX.utils.aoa_to_sheet(rows);
-    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:9}},{s:{r:1,c:0},e:{r:1,c:9}}];
+    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:19}},{s:{r:1,c:0},e:{r:1,c:19}}];
     ws['A1'].s={font:{bold:true,color:'FFFFFF',sz:16},fill:{fgColor:{rgb:'1D4ED8'}},alignment:{vertical:'center'}};
     ws['A2'].s={font:{bold:true,color:'1E293B',sz:11},fill:{fgColor:{rgb:'DBEAFE'}},alignment:{vertical:'center'}};
     styleSalesSheet(ws, rows.length);
