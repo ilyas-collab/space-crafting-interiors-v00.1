@@ -87,7 +87,7 @@ function applyRoleUI(){
     });
     document.querySelectorAll('[data-admin-only]').forEach(el=>el.hidden=!admin);
     document.querySelectorAll('[data-manager-only]').forEach(el=>el.hidden=!leader);
-    if(leader){
+    if(admin){
         document.getElementById('teamPage')?.removeAttribute('hidden');
         document.querySelector('.menu a[data-page="team"]')?.closest('li')?.removeAttribute('hidden');
     }
@@ -447,6 +447,14 @@ if (createOrderBtn) createOrderBtn.addEventListener('click', async () => {
         const duplicateOrder=(window._orders||[]).find(existing=>String(existing.phone||'').replace(/\D/g,'')===normalizedPhone&&String(existing.expectedDeliveryDateTime||'').slice(0,10)===requestedDate&&existing.status!=='Cancelled');
         if(duplicateOrder&&!await showProfessionalConfirm(`Order ${duplicateOrder.id} already has this phone number and delivery date. Continue creating another order?`,'Possible duplicate order','Create anyway'))return;
 
+        const assignmentControls=['orderManagerSelect','orderTeamLeaderSelect','orderMemberSelect'].map(id=>document.getElementById(id));
+        const missingAssignment=assignmentControls.find(control=>control&&!control.value);
+        if(missingAssignment){
+            showAdminToast(`Please select a ${missingAssignment.id==='orderManagerSelect'?'manager':missingAssignment.id==='orderTeamLeaderSelect'?'team leader':'member'} for this order.`,'error');
+            missingAssignment.focus();
+            return;
+        }
+
         orderCreationInProgress=true;
         createOrderBtn.disabled=true;
         createOrderBtn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Creating Order...';
@@ -459,9 +467,9 @@ if (createOrderBtn) createOrderBtn.addEventListener('click', async () => {
         const createdAt = new Date().toISOString();
         const updated = new Date().toLocaleString([], {hour:'numeric',minute:'2-digit',hour12:true});
 
-        const selectedManagerUid=document.getElementById('orderManagerSelect')?.value||window.currentProfile?.managerUid||window.currentProfile?.teamId||currentUid();
-        const selectedLeaderUid=document.getElementById('orderTeamLeaderSelect')?.value||window.currentProfile?.leaderUid||currentUid();
-        const selectedMemberUid=document.getElementById('orderMemberSelect')?.value||currentUid();
+        const selectedManagerUid=document.getElementById('orderManagerSelect').value;
+        const selectedLeaderUid=document.getElementById('orderTeamLeaderSelect').value;
+        const selectedMemberUid=document.getElementById('orderMemberSelect').value;
         const privateOrder = {
             createdBy: currentUid(),
             teamId: selectedManagerUid,
@@ -641,17 +649,22 @@ async function loadOrders(){
             const results=await Promise.allSettled([
                 getDocs(query(collection(db,'orders'),where('managerUid','==',currentUid()))),
                 getDocs(query(collection(db,'orders'),where('teamId','==',currentUid()))),
+                getDocs(query(collection(db,'orders'),where('createdBy','==',currentUid()))),
                 getDocs(query(collection(db,'publicOrders'),where('managerUid','==',currentUid()))),
-                getDocs(query(collection(db,'publicOrders'),where('teamId','==',currentUid())))
+                getDocs(query(collection(db,'publicOrders'),where('teamId','==',currentUid()))),
+                getDocs(query(collection(db,'publicOrders'),where('createdBy','==',currentUid())))
+            ]);
+            results.forEach((result,index)=>{if(result.status==='fulfilled')addSnapshotOrders(result.value,index<3?'orders':'publicOrders');});
+            if(results.every(result=>result.status==='rejected'))throw results[0].reason;
+        } else if(userRole()==='team_leader'){
+            const results=await Promise.allSettled([
+                getDocs(query(collection(db,'orders'),where('leaderUid','==',currentUid()))),
+                getDocs(query(collection(db,'orders'),where('createdBy','==',currentUid()))),
+                getDocs(query(collection(db,'publicOrders'),where('leaderUid','==',currentUid()))),
+                getDocs(query(collection(db,'publicOrders'),where('createdBy','==',currentUid())))
             ]);
             results.forEach((result,index)=>{if(result.status==='fulfilled')addSnapshotOrders(result.value,index<2?'orders':'publicOrders');});
             if(results.every(result=>result.status==='rejected'))throw results[0].reason;
-        } else if(userRole()==='team_leader'){
-            const results=[
-                await getDocs(query(collection(db,'orders'),where('leaderUid','==',currentUid()))),
-                await getDocs(query(collection(db,'publicOrders'),where('leaderUid','==',currentUid())))
-            ];
-            results.forEach((snapshot,index)=>addSnapshotOrders(snapshot,index===0?'orders':'publicOrders'));
             if(String(window.currentProfile?.role||'').toLowerCase()==='manager'&&Number(window.currentProfile?.hierarchyVersion||0)<2){
                 const legacy=await Promise.allSettled([getDocs(query(collection(db,'orders'),where('teamId','==',currentUid()))),getDocs(query(collection(db,'publicOrders'),where('teamId','==',currentUid())))]);
                 legacy.forEach((result,index)=>{if(result.status==='fulfilled')addSnapshotOrders(result.value,index===0?'orders':'publicOrders');});
@@ -855,10 +868,10 @@ function toDateTimeLocal(value){
 async function populateEditOrderAssignments(modal,order){
     const managerSelect=modal.querySelector('#editManager'),leaderSelect=modal.querySelector('#editTeamLeader'),memberSelect=modal.querySelector('#editMember');
     const current=window.currentProfile||{};
-    let people=isAdmin()?(await getDocs(collection(db,'users'))).docs.map(item=>({uid:item.id,...item.data()})):await loadTeamPeople();
+    let people=await loadStaffDirectory();
     if(!people.some(person=>person.uid===currentUid()))people.push({uid:currentUid(),...current});
     const requiredIds=[order.managerUid||order.teamId,order.leaderUid,order.assignedTo||order.memberUid].filter(Boolean);
-    for(const uid of requiredIds){if(!people.some(person=>person.uid===uid)){try{const snap=await getDoc(doc(db,'users',uid));if(snap.exists())people.push({uid:snap.id,...snap.data()});}catch(error){console.warn('Could not load an assigned staff profile',error);}}}
+    for(const uid of requiredIds){if(!people.some(person=>person.uid===uid)){try{const snap=await getDoc(doc(db,'staffDirectory',uid));if(snap.exists())people.push({uid:snap.id,...snap.data()});}catch(error){console.warn('Could not load an assigned staff directory entry',error);}}}
     const byId=new Map(people.map(person=>[person.uid,person]));
     const name=person=>person.name||person.email||'Staff member';
     const roleOf=person=>person.role==='admin'||person.role==='Administrator'?'admin':person.role==='manager'&&Number(person.hierarchyVersion||0)>=2?'manager':person.role==='team_leader'||person.role==='manager'?'team_leader':'member';
@@ -1885,14 +1898,14 @@ function openStaffAccountEditor(user,users){
         const changes={name:modal.querySelector('#staffEditName').value.trim(),role,teamId:managerUid,managerUid,leaderUid,commissionRate:Number(modal.querySelector('#staffEditCommission').value||0),active:modal.querySelector('#staffEditActive').checked,updatedAt:new Date().toISOString(),...(role==='manager'?{hierarchyVersion:2}:{hierarchyVersion:deleteField()})};
         if(!changes.name){showAdminToast('Enter a display name.','error');return;}
         const button=modal.querySelector('[type="submit"]');button.disabled=true;
-        try{await updateDoc(doc(db,'users',user.uid),changes);await writeAudit('Staff account updated',user.uid,{role,managerUid,leaderUid,active:changes.active});showAdminToast('Staff account updated.','success');close();renderTeamPage();}
+        try{await updateDoc(doc(db,'users',user.uid),changes);await setDoc(doc(db,'staffDirectory',user.uid),staffDirectoryRecord(user.uid,{...user,...changes}),{merge:true});await setupOrderAssignments();await writeAudit('Staff account updated',user.uid,{role,managerUid,leaderUid,active:changes.active});showAdminToast('Staff account updated.','success');close();renderTeamPage();}
         catch(error){showAdminToast(error.message||'Could not update account.','error');button.disabled=false;}
     });
 }
 
 function renderTeamPage(){
     const page=document.getElementById('teamPage');
-    if(!page||!isManager()) return;
+    if(!page||!isAdmin()) return;
     const body=page.querySelector('#teamUsersBody');
     const form=document.getElementById('createTeamForm');
     if(!body||!form) return;
@@ -1912,9 +1925,9 @@ function renderTeamPage(){
         try{
             const people=isAdmin()?(await getDocs(collection(db,'users'))).docs.map(d=>({uid:d.id,...d.data()})):await loadTeamPeople();
             const managers=people.filter(u=>u.active!==false&&(u.role==='manager'&&Number(u.hierarchyVersion||0)>=2||u.uid===currentUid()&&userRole()==='manager'));
-            const leaders=people.filter(u=>u.active!==false&&(u.role==='team_leader'||u.role==='manager'&&Number(u.hierarchyVersion||0)<2||u.uid===currentUid()&&userRole()==='manager'));
+            const leaders=people.filter(u=>u.active!==false&&(u.role==='team_leader'||u.role==='manager'||u.uid===currentUid()&&userRole()==='manager'));
             if(parentManager){parentManager.innerHTML='<option value="">Select Manager</option>'+managers.map(u=>`<option value="${escapeHtml(u.uid)}">${escapeHtml(u.name||u.email||'Manager')}</option>`).join('');const defaultManager=isAdmin()?managers[0]?.uid:(userRole()==='manager'?currentUid():window.currentProfile?.managerUid||window.currentProfile?.teamId);if(defaultManager)parentManager.value=defaultManager;}
-            const fillLeaders=()=>{const managerId=parentManager?.value||window.currentProfile?.managerUid||window.currentProfile?.teamId||currentUid();const relevant=leaders.filter(u=>u.managerUid===managerId||u.uid===managerId&&userRole()==='manager');if(parentLeader){parentLeader.innerHTML='<option value="">Select Team Leader (optional)</option>'+relevant.map(u=>`<option value="${escapeHtml(u.uid)}">${escapeHtml(u.name||u.email||'Team Leader')}</option>`).join('');const defaultLeader=userRole()==='team_leader'?currentUid():window.currentProfile?.leaderUid||'';if(defaultLeader)parentLeader.value=defaultLeader;}};
+            const fillLeaders=()=>{const managerId=parentManager?.value||window.currentProfile?.managerUid||window.currentProfile?.teamId||currentUid();const relevant=leaders.filter(u=>u.managerUid===managerId||u.teamId===managerId||u.uid===managerId&&(u.role==='manager'||u.role==='admin'));if(parentLeader){parentLeader.innerHTML='<option value="">Select Team Leader (optional)</option>'+relevant.map(u=>`<option value="${escapeHtml(u.uid)}">${escapeHtml(u.name||u.email||'Team Leader')}</option>`).join('');const defaultLeader=userRole()==='team_leader'?currentUid():window.currentProfile?.leaderUid||'';if(defaultLeader)parentLeader.value=defaultLeader;}};
             if(parentManager)parentManager.onchange=fillLeaders;fillLeaders();
         }catch(error){console.warn('Team assignment choices unavailable:',error);}
     };
@@ -1939,12 +1952,15 @@ function renderTeamPage(){
                 const credential=await createUserWithEmailAndPassword(teamAuth,email,password);
                 const uid=credential.user.uid;
                 const managerUid=role==='manager'||role==='admin'?uid:(parentManager?.value||window.currentProfile?.managerUid||(userRole()==='manager'?currentUid():window.currentProfile?.teamId||currentUid()));
-                const leaderUid=role==='team_leader'||role==='manager'||role==='admin'?uid:(parentLeader?.value||(userRole()==='team_leader'?currentUid():(window.currentProfile?.leaderUid||currentUid())));
+                const leaderUid=role==='team_leader'||role==='manager'||role==='admin'?uid:(parentLeader?.value||managerUid);
                 const teamId=managerUid;
-                await setDoc(doc(db,'users',uid),{
+                const newUserProfile={
                     name,email,role,...(role==='manager'?{hierarchyVersion:2}:{}),teamId,managerUid,leaderUid,commissionRate:Number(document.getElementById('teamCommissionRate')?.value||0),
                     active:true,createdAt:new Date().toISOString(),createdBy:currentUid(),createdByName:window.currentProfile?.name||auth.currentUser?.email||'Administrator'
-                });
+                };
+                await setDoc(doc(db,'users',uid),newUserProfile);
+                await setDoc(doc(db,'staffDirectory',uid),staffDirectoryRecord(uid,newUserProfile));
+                await setupOrderAssignments();
                 await writeAudit('Team account created',uid,{email,role,teamId});
                 form.reset();
                 if(message) message.textContent=`${role==='admin'?'Administrator':role==='manager'?'Manager':role==='team_leader'?'Team Leader':'Member'} account created.`;
@@ -1987,13 +2003,13 @@ function renderTeamPage(){
         }));
         body.querySelectorAll('[data-toggle-user]').forEach(button=>button.addEventListener('click',async()=>{
             const user=users.find(item=>item.uid===button.dataset.toggleUser);if(!canManageStaffAccount(user))return;
-            try{await updateDoc(doc(db,'users',button.dataset.toggleUser),{active:button.dataset.active!=='true',updatedAt:new Date().toISOString()});await writeAudit('Team account access changed',button.dataset.toggleUser,{active:button.dataset.active!=='true'});renderTeamPage();}
+            try{const active=button.dataset.active!=='true';await updateDoc(doc(db,'users',button.dataset.toggleUser),{active,updatedAt:new Date().toISOString()});await setDoc(doc(db,'staffDirectory',button.dataset.toggleUser),{active},{merge:true});await setupOrderAssignments();await writeAudit('Team account access changed',button.dataset.toggleUser,{active});renderTeamPage();}
             catch(error){showAdminToast(error.message||'Could not update account.','error');}
         }));
         body.querySelectorAll('[data-delete-user]').forEach(button=>button.addEventListener('click',async()=>{
             const user=users.find(item=>item.uid===button.dataset.deleteUser);if(!canManageStaffAccount(user))return;
             if(!(await showProfessionalConfirm(`Remove ${user?.name||'this staff member'}'s profile and dashboard access? Their existing orders will remain. The staff member's sign-in may still work outside this app.`,'Remove staff profile','Remove profile'))) return;
-            try{await writeAudit('Team account profile removed',button.dataset.deleteUser,{});await deleteDoc(doc(db,'users',button.dataset.deleteUser));showAdminToast('Staff profile and dashboard access removed.','success');renderTeamPage();}
+            try{await writeAudit('Team account profile removed',button.dataset.deleteUser,{});await deleteDoc(doc(db,'users',button.dataset.deleteUser));await deleteDoc(doc(db,'staffDirectory',button.dataset.deleteUser));await setupOrderAssignments();showAdminToast('Staff profile and dashboard access removed.','success');renderTeamPage();}
             catch(error){showAdminToast(error.message||'Could not remove account.','error');}
         }));
     }).catch(error=>{
@@ -2203,6 +2219,10 @@ function renderSettingsPage(){
         }
         await updateDoc(doc(db,'users',currentUid()),profileUpdate);
         window.currentProfile={...window.currentProfile,...profileUpdate};
+        if(isAdmin()){
+          await setDoc(doc(db,'staffDirectory',currentUid()),staffDirectoryRecord(currentUid(),window.currentProfile),{merge:true});
+          await setupOrderAssignments();
+        }
         localStorage.setItem(`theme:${currentUid()}`,nextTheme);
         applyRoleUI();applyThemePreference(nextTheme);renderOrders(window._orders||[]);message.textContent='Profile saved.';
       }catch(error){message.textContent=error.message||'Could not save profile.';}
@@ -2266,35 +2286,74 @@ async function loadTeamPeople(){
     });
     return people;
 }
+function staffDirectoryRecord(uid,user){
+    return {
+        uid,
+        name:String(user.name||'Staff member'),
+        role:String(user.role||'user').toLowerCase(),
+        hierarchyVersion:Number(user.hierarchyVersion||0),
+        active:user.active!==false,
+        managerUid:user.managerUid||user.teamId||'',
+        teamId:user.teamId||user.managerUid||'',
+        leaderUid:user.leaderUid||''
+    };
+}
+async function syncStaffDirectory(){
+    const [usersSnapshot,directorySnapshot]=await Promise.all([
+        getDocs(collection(db,'users')),
+        getDocs(collection(db,'staffDirectory'))
+    ]);
+    const users=usersSnapshot.docs.map(item=>({uid:item.id,...item.data()}));
+    const activeIds=new Set(users.map(user=>user.uid));
+    await Promise.all(users.map(user=>setDoc(doc(db,'staffDirectory',user.uid),staffDirectoryRecord(user.uid,user),{merge:true})));
+    await Promise.all(directorySnapshot.docs.filter(item=>!activeIds.has(item.id)).map(item=>deleteDoc(doc(db,'staffDirectory',item.id))));
+    return users;
+}
+async function loadStaffDirectory(){
+    if(isAdmin())return syncStaffDirectory();
+    const snapshot=await getDocs(collection(db,'staffDirectory'));
+    return snapshot.docs.map(item=>({uid:item.id,...item.data()}));
+}
 async function setupOrderAssignments(){
-    const managerSelect=document.getElementById('orderManagerSelect'),leaderSelect=document.getElementById('orderTeamLeaderSelect'),memberSelect=document.getElementById('orderMemberSelect');
+    const managerSelect=document.getElementById('orderManagerSelect');
+    const leaderSelect=document.getElementById('orderTeamLeaderSelect');
+    const memberSelect=document.getElementById('orderMemberSelect');
     if(!managerSelect||!leaderSelect||!memberSelect)return;
     try{
-        const people=await loadTeamPeople();
+        const people=await loadStaffDirectory();
         const current=window.currentProfile||{};
-        const relatedIds=[current.managerUid||current.teamId,current.leaderUid].filter(Boolean);
-        for(const relatedId of new Set(relatedIds))if(!isAdmin()&&!people.some(u=>u.uid===relatedId)){
-            const related=await getDoc(doc(db,'users',relatedId));
-            if(related.exists())people.push({uid:related.id,...related.data()});
-        }
-        const label=u=>u.name||u.email||'Staff member';
-        const adminAsManager=isAdmin()?{...current,uid:currentUid(),optionLabel:`${label(current)} (Administrator · Manager)`}:null;
-        const adminAsLeader=isAdmin()?{...current,uid:currentUid(),optionLabel:`${label(current)} (Administrator · Team Leader)`}:null;
-        const adminAsMember=isAdmin()?{...current,uid:currentUid(),optionLabel:`${label(current)} (Administrator · Member)`}:null;
-        const managers=[...people.filter(u=>u.uid===currentUid()&&userRole()==='manager'||u.role==='manager'&&Number(u.hierarchyVersion||0)>=2),...(adminAsManager?[adminAsManager]:[])];
-        const leaders=[...people.filter(u=>u.uid===currentUid()&&userRole()==='team_leader'||u.role==='team_leader'||u.role==='manager'&&Number(u.hierarchyVersion||0)<2),...(adminAsLeader?[adminAsLeader]:[])];
-        const members=[...people.filter(u=>u.role==='user'||u.role==='sales'||u.role==='viewer'),...(adminAsMember?[adminAsMember]:[])];
-        const setOptions=(select,items,placeholder,selected)=>{select.innerHTML=`<option value="">${placeholder}</option>`+items.map(u=>`<option value="${escapeHtml(u.uid)}">${escapeHtml(u.optionLabel||label(u))}</option>`).join('');if(selected)select.value=selected;};
-        setOptions(managerSelect,managers,'Select manager',userRole()==='admin'?'':current.managerUid||current.teamId||currentUid());
-        if(userRole()!=='admin'){managerSelect.value=current.managerUid||current.teamId||currentUid();managerSelect.disabled=true;if(!managerSelect.querySelector(`option[value="${CSS.escape(managerSelect.value)}"]`))managerSelect.add(new Option(current.name||'Current manager',managerSelect.value));}
-        const refreshLeaders=()=>{const managerId=managerSelect.value||current.managerUid||current.teamId||currentUid();setOptions(leaderSelect,leaders.filter(u=>u.managerUid===managerId||u.uid===managerId&&userRole()==='team_leader'||u.uid===currentUid()&&userRole()==='manager'||u.uid===currentUid()&&isAdmin()),'Select team leader',userRole()==='team_leader'?currentUid():current.leaderUid||'');refreshMembers();};
-        const refreshMembers=()=>{const leaderId=leaderSelect.value||current.leaderUid||currentUid();setOptions(memberSelect,members.filter(u=>u.leaderUid===leaderId||u.uid===currentUid()&&isAdmin()),'Select member',members.find(u=>u.uid===currentUid())?currentUid():'');};
-        managerSelect.addEventListener('change',refreshLeaders);leaderSelect.addEventListener('change',refreshMembers);
+        const actorUid=currentUid();
+        const label=person=>person.name||person.email||'Staff member';
+        const activePeople=people.filter(person=>person.active!==false).sort((a,b)=>label(a).localeCompare(label(b)));
+        const managers=activePeople.filter(person=>['admin','administrator','owner'].includes(String(person.role||'').toLowerCase())||String(person.role||'').toLowerCase()==='manager'&&Number(person.hierarchyVersion||0)>=2);
+        const leaders=activePeople.filter(person=>['admin','administrator','owner','manager','team_leader','team leader'].includes(String(person.role||'').toLowerCase()));
+        const members=activePeople;
+        const setOptions=(select,items,placeholder,selected='')=>{
+            select.innerHTML=`<option value="">${placeholder}</option>`+items.map(person=>`<option value="${escapeHtml(person.uid)}">${escapeHtml(person.optionLabel||label(person))}</option>`).join('');
+            if(selected&&items.some(person=>person.uid===selected))select.value=selected;
+        };
+        setOptions(managerSelect,managers,'Select manager',current.managerUid||current.teamId||actorUid);
+        const refreshMembers=()=>{
+            const leaderId=leaderSelect.value;
+            const options=leaderId?members.filter(person=>person.uid===leaderId||person.leaderUid===leaderId||(!person.leaderUid&&person.teamId===leaderId)):members;
+            setOptions(memberSelect,options,'Select member',memberSelect.value||actorUid);
+        };
+        const refreshLeaders=()=>{
+            const managerId=managerSelect.value;
+            const options=managerId?leaders.filter(person=>person.uid===managerId||person.managerUid===managerId||person.teamId===managerId):leaders;
+            setOptions(leaderSelect,options,'Select team leader',leaderSelect.value||current.leaderUid||actorUid);
+            refreshMembers();
+        };
+        managerSelect.onchange=()=>{leaderSelect.value='';memberSelect.value='';refreshLeaders();};
+        leaderSelect.onchange=()=>{memberSelect.value='';refreshMembers();};
         refreshLeaders();
-        if(userRole()==='team_leader'){leaderSelect.value=currentUid();leaderSelect.disabled=true;refreshMembers();}
-        if(['user','sales','viewer'].includes(userRole())){managerSelect.value=current.managerUid||current.teamId||currentUid();leaderSelect.value=current.leaderUid||currentUid();memberSelect.value=currentUid();managerSelect.disabled=leaderSelect.disabled=memberSelect.disabled=true;}
-        memberSelect.addEventListener('change',()=>{const hidden=document.getElementById('createAssignedTo');if(hidden)hidden.value=memberSelect.value;});
-    }catch(error){console.warn('Order assignment lists unavailable:',error);}
+        memberSelect.value=memberSelect.value||actorUid;
+        const assignedTo=document.getElementById('createAssignedTo');
+        if(assignedTo)assignedTo.value=memberSelect.value;
+        memberSelect.onchange=()=>{
+            if(assignedTo)assignedTo.value=memberSelect.value;
+        };
+    }catch(error){console.warn('Order assignment lists unavailable:',error);showAdminToast('Staff names could not be loaded. Ask an Administrator to refresh the staff directory.','error');}
 }
 function renderPerformancePage(){if(!isAdmin())return;const body=document.getElementById('performanceBody');if(!body)return;const map={};(window._orders||[]).forEach(o=>{const k=o.createdBy||'unassigned';if(!map[k])map[k]={name:o.createdByName||'Unassigned',orders:0,delivered:0,cancelled:0,revenue:0,commission:0};const u=map[k];u.orders++;if(o.status==='Delivered'){u.delivered++;u.revenue+=Number(o.totalAmount)||0;u.commission+=Number(o.commissionAmount)||0;}if(o.status==='Cancelled')u.cancelled++;});const rows=Object.values(map).sort((a,b)=>b.revenue-a.revenue);body.innerHTML=rows.length?rows.map(u=>`<tr><td><strong>${escapeHtml(u.name)}</strong></td><td>${u.orders}</td><td>${u.delivered}</td><td>${u.cancelled}</td><td>${formatAmount(u.revenue)}</td><td>${formatAmount(u.commission)}</td><td>${u.orders?Math.round(u.delivered/u.orders*100):0}%</td></tr>`).join(''):'<tr><td colspan="7" class="team-empty">No team sales yet.</td></tr>';const c=document.getElementById('commissionSummary');if(c){const earned=rows.reduce((s,u)=>s+u.commission,0);c.innerHTML=`<div class="metric"><span>Delivered commission</span><strong>${formatAmount(earned)}</strong></div>`;}}
 async function renderAuditPage_legacy(){if(!isManager())return;const body=document.getElementById('auditBody');if(!body)return;body.innerHTML='<tr><td colspan="5" class="team-empty">Loading activity…</td></tr>';try{const snap=await getDocs(collection(db,'auditLogs'));const rows=[];snap.forEach(d=>rows.push({id:d.id,...d.data()}));rows.sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));body.innerHTML=rows.slice(0,250).map(r=>`<tr><td>${escapeHtml(formatHistoryDate(r.at))}</td><td><strong>${escapeHtml(r.actorName||'Ã¢â‚¬â€')}</strong><small>${escapeHtml(r.actorRole||'')}</small></td><td>${escapeHtml(r.action||'Ã¢â‚¬â€')}</td><td>${escapeHtml(r.orderId||'Ã¢â‚¬â€')}</td><td>${escapeHtml(JSON.stringify(r.details||{}))}</td></tr>`).join('')||'<tr><td colspan="5" class="team-empty">No activity recorded yet.</td></tr>';}catch(e){body.innerHTML='<tr><td colspan="5" class="team-empty">Audit log unavailable.</td></tr>';}}
