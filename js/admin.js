@@ -3,20 +3,54 @@ import { db, auth, firebaseConfig } from "./firebase.js";
 
 import {
     doc,
-    getDoc,
-    setDoc,
-    updateDoc,
-    deleteDoc,
+    getDoc as firestoreGetDoc,
+    setDoc as firestoreSetDoc,
+    updateDoc as firestoreUpdateDoc,
+    deleteDoc as firestoreDeleteDoc,
     collection,
-    getDocs,
+    getDocs as firestoreGetDocs,
     query,
     where,
-    addDoc,
+    addDoc as firestoreAddDoc,
     deleteField
 } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
-import { signOut, sendPasswordResetEmail, createUserWithEmailAndPassword, updateProfile, updateEmail } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
+import { signOut as firebaseSignOut, sendPasswordResetEmail as firebaseSendPasswordResetEmail, createUserWithEmailAndPassword as firebaseCreateUserWithEmailAndPassword, updateProfile as firebaseUpdateProfile, updateEmail as firebaseUpdateEmail } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import { getAuth as getSecondaryAuth } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
+
+// One quiet progress rail covers every Firebase read/write/auth request.
+let pendingFirebaseTasks=0;
+let firebaseProgressTimer=0;
+function trackFirebaseTask(task,args){
+    pendingFirebaseTasks++;
+    if(!firebaseProgressTimer){
+        firebaseProgressTimer=setTimeout(()=>{
+            firebaseProgressTimer=0;
+            if(pendingFirebaseTasks)document.getElementById('appProgress')?.classList.add('is-active');
+        },140);
+    }
+    let result;
+    try{result=task(...args)}catch(error){finishFirebaseTask();throw error}
+    return Promise.resolve(result).finally(finishFirebaseTask);
+}
+function finishFirebaseTask(){
+    pendingFirebaseTasks=Math.max(0,pendingFirebaseTasks-1);
+    if(!pendingFirebaseTasks){
+        if(firebaseProgressTimer){clearTimeout(firebaseProgressTimer);firebaseProgressTimer=0;}
+        document.getElementById('appProgress')?.classList.remove('is-active');
+    }
+}
+const getDoc=(...args)=>trackFirebaseTask(firestoreGetDoc,args);
+const getDocs=(...args)=>trackFirebaseTask(firestoreGetDocs,args);
+const setDoc=(...args)=>trackFirebaseTask(firestoreSetDoc,args);
+const updateDoc=(...args)=>trackFirebaseTask(firestoreUpdateDoc,args);
+const deleteDoc=(...args)=>trackFirebaseTask(firestoreDeleteDoc,args);
+const addDoc=(...args)=>trackFirebaseTask(firestoreAddDoc,args);
+const signOut=(...args)=>trackFirebaseTask(firebaseSignOut,args);
+const sendPasswordResetEmail=(...args)=>trackFirebaseTask(firebaseSendPasswordResetEmail,args);
+const createUserWithEmailAndPassword=(...args)=>trackFirebaseTask(firebaseCreateUserWithEmailAndPassword,args);
+const updateProfile=(...args)=>trackFirebaseTask(firebaseUpdateProfile,args);
+const updateEmail=(...args)=>trackFirebaseTask(firebaseUpdateEmail,args);
 // TEAM ACCESS
 window.businessSettings={name:'Space Crafting Interiors',currency:'GBP'};
 window.invoiceSettings={footer:'Thank you for choosing Space Crafting Interiors.',terms:''};
@@ -670,6 +704,7 @@ async function loadOrders(){
         tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:30px;color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Orders could not be loaded. Please refresh or contact your administrator.</td></tr>';
     } finally {
         window.__adminOrdersReady = true;
+        window.__hideAdminBootLoading?.();
     }
 }
 
