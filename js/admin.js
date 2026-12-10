@@ -1029,7 +1029,6 @@ function openEditOrder(order){
 function openViewOrder(order){
     if(!order)return;
     document.getElementById('orderViewModal')?.remove();
-    const booking=formatOrderDateTime(order.bookingDateTime||order.createdAt||order.updated);
     const delivery=formatOrderDateTime(order.expectedDeliveryDateTime);
     const status=normalizeOrderStatus(order.status);
     const products=order.productDetails||((Array.isArray(order.products)&&order.products.length)?order.products.map(item=>`${item.name||item.sku||'Product'}${item.quantity?` × ${item.quantity}`:''}`).join('\n'):'');
@@ -1038,17 +1037,15 @@ function openViewOrder(order){
     const modal=document.createElement('div');
     modal.id='orderViewModal';modal.className='order-view-backdrop';
     modal.innerHTML=`<section class="order-view-modal" role="dialog" aria-modal="true" aria-labelledby="orderViewTitle">
-      <header class="order-view-header"><div><span class="order-view-kicker"><i class="fa-solid fa-receipt"></i> Complete order</span><h2 id="orderViewTitle">${escapeHtml(order.customer||'Customer')}</h2><p>${escapeHtml(order.id||'')}</p></div><button class="order-view-close" type="button" aria-label="Close order details"><i class="fa-solid fa-xmark"></i></button></header>
+      <header class="order-view-header"><div><span class="order-view-kicker"><i class="fa-solid fa-receipt"></i> Order details</span><h2 id="orderViewTitle">${escapeHtml(order.customer||'Customer')}</h2><p class="order-view-id">${escapeHtml(order.id||'')}</p></div><button class="order-view-close" type="button" aria-label="Close order details"><i class="fa-solid fa-xmark"></i></button></header>
       <div class="order-view-scroll">
-        <div class="order-view-status-row"><span class="sales-status ${salesStatusClass(status)}">${escapeHtml(status)}</span><span class="payment-badge ${String(order.paymentStatus||'Unpaid').toLowerCase().replace(/\s+/g,'-')}">${escapeHtml(order.paymentStatus||derivePaymentStatus(order.totalAmount,order.paidAmount,order.paymentStatus))}</span><span class="order-view-booked">Booked ${escapeHtml(booking.date)}</span></div>
-        <section class="order-view-section"><h3><i class="fa-solid fa-user"></i> Customer & delivery</h3><div class="order-view-grid">${field('Customer name',order.customer)}${field('Phone',order.phone)}${field('Email',order.email)}${field('Full address',order.address,'wide')}${field('Floor',order.floorNumber)}${field('Postcode',order.postcode)}${field('Booking date',booking.full)}${field('Expected delivery',delivery.full)}</div></section>
+        <div class="order-view-status-row"><span class="sales-status ${salesStatusClass(status)}">${escapeHtml(status)}</span></div>
+        <section class="order-view-section"><h3><i class="fa-solid fa-user"></i> Customer & delivery</h3><div class="order-view-grid">${field('Phone',order.phone)}${field('Full address',order.address,'wide')}${field('Floor',order.floorNumber)}${field('Delivery date',delivery.date)}</div></section>
         <section class="order-view-section"><h3><i class="fa-solid fa-box-open"></i> Product details</h3><div class="order-view-long-text">${escapeHtml(products||'No product details saved.')}</div></section>
-        <section class="order-view-section"><h3><i class="fa-solid fa-sterling-sign"></i> Payment summary</h3><div class="order-view-grid order-view-money">${field('Total',formatAmount(order.totalAmount))}${field('Paid',formatAmount(order.paidAmount||0))}${field('Balance due',formatAmount(calculateBalance(order)))}${field('Payment method',order.paymentMethod)}</div></section>
+        <section class="order-view-section"><h3><i class="fa-solid fa-sterling-sign"></i> Price & payment</h3><div class="order-view-grid order-view-money">${field('Total price',formatAmount(order.totalAmount))}${field('Payment method',order.paymentMethod)}</div></section>
         <section class="order-view-section"><h3><i class="fa-solid fa-people-group"></i> Team assignment</h3><div class="order-view-grid">${field('Manager',order.managerName)}${field('Team Leader',order.teamLeaderName||order.leaderName)}${field('Member',order.memberName||order.assignedToName)}</div></section>
-        ${status==='Cancelled'?`<section class="order-view-section"><h3><i class="fa-solid fa-circle-exclamation"></i> Cancellation</h3><div class="order-view-long-text">${escapeHtml(getCancellationReason(order)||'No cancellation reason provided.')}</div></section>`:''}
-        ${status==='Rescheduled'?`<section class="order-view-section"><h3><i class="fa-solid fa-calendar-days"></i> Rescheduling</h3><div class="order-view-grid">${field('New delivery date',salesDisplayDate(order.rescheduleDate||order.expectedDeliveryDateTime))}${field('Reason',getRescheduleReason(order))}</div></section>`:''}
-        ${order.notes?`<section class="order-view-section"><h3><i class="fa-solid fa-note-sticky"></i> Order notes</h3><div class="order-view-long-text">${escapeHtml(order.notes)}</div></section>`:''}
-        <section class="order-view-section"><h3><i class="fa-solid fa-clock-rotate-left"></i> Status history</h3><div class="order-view-history">${history||'<p class="order-view-muted">No status history recorded.</p>'}</div></section>
+        ${status==='Cancelled'&&getCancellationReason(order)?`<section class="order-view-section"><h3><i class="fa-solid fa-circle-exclamation"></i> Cancellation reason</h3><div class="order-view-long-text">${escapeHtml(getCancellationReason(order))}</div></section>`:''}
+        ${status==='Rescheduled'&&getRescheduleReason(order)?`<section class="order-view-section"><h3><i class="fa-solid fa-calendar-days"></i> Rescheduling reason</h3><div class="order-view-long-text">${escapeHtml(getRescheduleReason(order))}</div></section>`:''}
       </div>
       <footer class="order-view-footer"><button class="order-view-print" type="button"><i class="fa-solid fa-file-invoice"></i> Print invoice</button><button class="order-view-edit" type="button"><i class="fa-solid fa-pen-to-square"></i> Edit order</button></footer>
     </section>`;
