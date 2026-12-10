@@ -51,12 +51,12 @@ const updateEmail=(...args)=>trackFirebaseTask(firebaseUpdateEmail,args);
 async function callStaffApi(action,payload){
     const user=auth.currentUser;
     if(!user)throw new Error('Please sign in again.');
-    const token=await user.getIdToken();
-    const response=await fetch(`/api/staff/${action}`,{
+    const token=await trackFirebaseTask(()=>user.getIdToken(),[]);
+    const response=await trackFirebaseTask(()=>fetch(`/api/staff/${action}`,{
         method:'POST',
         headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`},
         body:JSON.stringify(payload)
-    });
+    }),[]);
     const result=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(result.error||'Server could not complete the request.');
     return result;
@@ -69,13 +69,14 @@ window.businessSettings={name:'Space Crafting Interiors',currency:'GBP'};
 window.invoiceSettings={footer:'Thank you for choosing Space Crafting Interiors.',terms:''};
 window.currentProfile=null;
 async function loadCurrentProfile(){const user=auth.currentUser;if(!user)return null;const snap=await getDoc(doc(db,'users',user.uid));if(!snap.exists())return null;const profile={uid:user.uid,email:user.email||'',...snap.data()};window.currentProfile=profile;return profile;}
-function userRole(){
-  const raw=String(window.currentProfile?.role||'user').trim().toLowerCase();
+function normalizeStaffRole(profile){
+  const raw=String(profile?.role||'user').trim().toLowerCase();
   // Existing "manager" profiles represented Team Leaders before the hierarchy was introduced.
-  if(raw==='manager'&&Number(window.currentProfile?.hierarchyVersion||0)<2)return 'team_leader';
+  if(raw==='manager'&&Number(profile?.hierarchyVersion||0)<2)return 'team_leader';
   const aliases={administrator:'admin',admin:'admin',owner:'admin',manager:'manager','team_leader':'team_leader','team leader':'team_leader',sales:'sales','sales representative':'sales',viewer:'viewer',user:'user','team member':'user',member:'user'};
   return aliases[raw]||raw||'user';
 }
+function userRole(){return normalizeStaffRole(window.currentProfile);}
 function isAdmin(){return userRole()==='admin'&&window.currentProfile?.active!==false;}
 function isManager(){return ['admin','manager','team_leader'].includes(userRole())&&window.currentProfile?.active!==false;}
 function canViewAllOrders(){return isManager();}
@@ -412,7 +413,7 @@ async function upsertCustomerFromOrder(order){
     // A read of a deterministic, not-yet-created document is denied by scoped
     // customer read rules for staff. The owner query above already checks for
     // an existing customer, so write the new record directly.
-    await setDoc(customerRef,{...fields,teamId:order.teamId,managerUid:order.managerUid,leaderUid:order.leaderUid,createdBy:currentUid(),createdAt:new Date().toISOString()});
+    await setDoc(customerRef,{...fields,teamId:order.teamId,managerUid:order.teamId,leaderUid:window.currentProfile?.leaderUid||currentUid(),createdBy:currentUid(),createdAt:new Date().toISOString()});
     return customerId;
 }
 
@@ -482,9 +483,10 @@ if (createOrderBtn) createOrderBtn.addEventListener('click', async () => {
         const selectedManagerUid=document.getElementById('orderManagerSelect').value;
         const selectedLeaderUid=document.getElementById('orderTeamLeaderSelect').value;
         const selectedMemberUid=document.getElementById('orderMemberSelect').value;
+        const ownerTeamUid=window.currentProfile?.managerUid||window.currentProfile?.teamId||currentUid();
         const privateOrder = {
             createdBy: currentUid(),
-            teamId: selectedManagerUid,
+            teamId: ownerTeamUid,
             managerUid: selectedManagerUid,
             managerName: document.getElementById('orderManagerSelect')?.value?document.getElementById('orderManagerSelect').selectedOptions[0].textContent:(window.currentProfile?.name||''),
             leaderUid: selectedLeaderUid,
@@ -888,8 +890,9 @@ async function populateEditOrderAssignments(modal,order){
     const requiredIds=[order.managerUid||order.teamId,order.leaderUid,order.assignedTo||order.memberUid].filter(Boolean);
     for(const uid of requiredIds){if(!people.some(person=>person.uid===uid)){try{const snap=await getDoc(doc(db,'staffDirectory',uid));if(snap.exists())people.push({uid:snap.id,...snap.data()});}catch(error){console.warn('Could not load an assigned staff directory entry',error);}}}
     const byId=new Map(people.map(person=>[person.uid,person]));
+    const activePeople=people.filter(person=>person.active!==false);
     const name=person=>person.name||person.email||'Staff member';
-    const roleOf=person=>person.role==='admin'||person.role==='Administrator'?'admin':person.role==='manager'&&Number(person.hierarchyVersion||0)>=2?'manager':person.role==='team_leader'||person.role==='manager'?'team_leader':'member';
+    const roleOf=person=>{const role=normalizeStaffRole(person);return role==='user'?'member':role;};
     const options=(select,list,placeholder,value)=>{select.innerHTML=`<option value="">${placeholder}</option>`+list.map(person=>`<option value="${escapeHtml(person.uid)}">${escapeHtml(person.optionLabel||name(person))}</option>`).join('');if(value&&!list.some(person=>person.uid===value)){const fallback=byId.get(value)||{uid:value,name:value===currentUid()?name(current):value};select.add(new Option(name(fallback),value));}select.value=value||'';};
     const managers=people.filter(person=>roleOf(person)==='manager'||roleOf(person)==='admin').map(person=>isAdmin()&&person.uid===currentUid()?{...person,optionLabel:`${name(person)} (Administrator · Manager)`}:person);
     const leaders=people.filter(person=>roleOf(person)==='team_leader'||roleOf(person)==='admin').map(person=>isAdmin()&&person.uid===currentUid()?{...person,optionLabel:`${name(person)} (Administrator · Team Leader)`}:person);
@@ -897,12 +900,13 @@ async function populateEditOrderAssignments(modal,order){
     const managerUid=order.managerUid||order.teamId||current.managerUid||current.teamId||currentUid();
     const leaderUid=order.leaderUid||current.leaderUid||currentUid();
     const memberUid=order.assignedTo||order.memberUid||currentUid();
-    options(managerSelect,managers,'Select manager',managerUid);
-    options(leaderSelect,leaders,'Select team leader',leaderUid);
-    options(memberSelect,members,'Select member',memberUid);
+    options(managerSelect,activePeople,'Select manager',managerUid);
+    options(leaderSelect,activePeople,'Select team leader',leaderUid);
+    options(memberSelect,activePeople,'Select member',memberUid);
     if(!isAdmin())managerSelect.disabled=true;
     if(!isAdmin()&&userRole()!=='manager')leaderSelect.disabled=true;
     if(!canAssignOrders())memberSelect.disabled=true;
+    managerSelect.disabled=false;leaderSelect.disabled=false;memberSelect.disabled=false;
 }
 
 function openEditOrder(order){
@@ -951,9 +955,10 @@ function openEditOrder(order){
         try{
             const totalAmount=modal.querySelector('#editAmount').value;
             if(totalAmount===''||!Number.isFinite(Number(totalAmount))||Number(totalAmount)<0){showAdminToast('Enter a valid total price.','error');modal.querySelector('#editAmount').focus();saveButton.disabled=false;saveButton.innerHTML='<i class="fa-solid fa-floppy-disk"></i> Save Changes';return;}
-            const managerUid=isAdmin()?(modal.querySelector('#editManager').value||order.managerUid||order.teamId||window.currentProfile?.managerUid||window.currentProfile?.teamId||currentUid()):(order.managerUid||order.teamId||window.currentProfile?.managerUid||window.currentProfile?.teamId||currentUid());
-            const teamLeaderUid=isAdmin()||userRole()==='manager'?(modal.querySelector('#editTeamLeader').value||order.leaderUid||window.currentProfile?.leaderUid||currentUid()):(order.leaderUid||window.currentProfile?.leaderUid||currentUid());
-            const memberUid=canAssignOrders()?(modal.querySelector('#editMember').value||order.assignedTo||order.memberUid||currentUid()):(order.assignedTo||order.memberUid||currentUid());
+            const managerUid=modal.querySelector('#editManager').value||order.managerUid||order.teamId||window.currentProfile?.managerUid||window.currentProfile?.teamId||currentUid();
+            const teamLeaderUid=modal.querySelector('#editTeamLeader').value||order.leaderUid||window.currentProfile?.leaderUid||currentUid();
+            const memberUid=modal.querySelector('#editMember').value||order.assignedTo||order.memberUid||currentUid();
+            const ownerTeamUid=order.teamId||window.currentProfile?.managerUid||window.currentProfile?.teamId||currentUid();
             const status=modal.querySelector('#editStatus').value;
             const statusChanged=status!==normalizeOrderStatus(order.status);
             const paidAmount=Number(order.paidAmount)||0;
@@ -973,7 +978,7 @@ function openEditOrder(order){
                 balanceDue:calculateBalance({totalAmount,paidAmount,paymentStatus:derivePaymentStatus(totalAmount,paidAmount,order.paymentStatus)}),
                 managerUid,
                 managerName:modal.querySelector('#editManager').selectedOptions[0]?.textContent||order.managerName||'',
-                teamId:managerUid,
+                teamId:ownerTeamUid,
                 leaderUid:teamLeaderUid,
                 teamLeaderUid,
                 teamLeaderName:modal.querySelector('#editTeamLeader').selectedOptions[0]?.textContent||order.teamLeaderName||'',
@@ -1007,9 +1012,7 @@ function openEditOrder(order){
                 commissionEligible:updatedOrder.commissionEligible,
                 updated: updatedOrder.updated
             };
-            if(isAdmin())Object.assign(orderChanges,{managerUid:updatedOrder.managerUid,managerName:updatedOrder.managerName,teamId:updatedOrder.teamId,leaderUid:updatedOrder.leaderUid,teamLeaderUid:updatedOrder.teamLeaderUid,teamLeaderName:updatedOrder.teamLeaderName,memberUid:updatedOrder.memberUid,assignedTo:updatedOrder.assignedTo,assignedToName:updatedOrder.assignedToName,memberName:updatedOrder.memberName});
-            else if(userRole()==='manager')Object.assign(orderChanges,{leaderUid:updatedOrder.leaderUid,teamLeaderUid:updatedOrder.teamLeaderUid,teamLeaderName:updatedOrder.teamLeaderName,memberUid:updatedOrder.memberUid,assignedTo:updatedOrder.assignedTo,assignedToName:updatedOrder.assignedToName,memberName:updatedOrder.memberName});
-            else if(userRole()==='team_leader')Object.assign(orderChanges,{memberUid:updatedOrder.memberUid,assignedTo:updatedOrder.assignedTo,assignedToName:updatedOrder.assignedToName,memberName:updatedOrder.memberName});
+            Object.assign(orderChanges,{managerUid:updatedOrder.managerUid,managerName:updatedOrder.managerName,leaderUid:updatedOrder.leaderUid,teamLeaderUid:updatedOrder.teamLeaderUid,teamLeaderName:updatedOrder.teamLeaderName,memberUid:updatedOrder.memberUid,assignedTo:updatedOrder.assignedTo,assignedToName:updatedOrder.assignedToName,memberName:updatedOrder.memberName});
             await updateOrderRecords(order.id,orderChanges,order._source);
 
             await writeAudit(statusChanged?'Order status changed':'Order edited',order.id,{customer:updatedOrder.customer,status:updatedOrder.status,fields:changedFields,assignedTo:updatedOrder.assignedToName||''});
@@ -1328,6 +1331,7 @@ function updateDashboardCharts(orders, periodDays = 7){
         });
     });
 
+    let pageTransitionSequence=0;
     function showAdminPage(page){
         const target = document.getElementById(page+'Page');
         if(!target) {
@@ -1342,17 +1346,24 @@ function updateDashboardCharts(orders, periodDays = 7){
             if(link.dataset.page===page)link.setAttribute('aria-current','page');
             else link.removeAttribute('aria-current');
         });
-        document.querySelectorAll('.page').forEach(p=>{
-            p.classList.remove('active-page');
-            p.hidden = true;
-            p.style.display = 'none';
-        });
-        target.classList.add('active-page');
-        target.hidden = false;
-        target.style.display = 'block';
-        console.log('Showing page container:', target.id, 'innerHTML len:', target.innerHTML.length);
+        const sequence=++pageTransitionSequence;
+        const previous=[...document.querySelectorAll('.page')].find(p=>p!==target&&!p.hidden&&getComputedStyle(p).display!=='none');
+        const activateTarget=()=>{
+          if(sequence!==pageTransitionSequence)return;
+          previous?.getAnimations?.().forEach(animation=>animation.cancel());
+          document.querySelectorAll('.page').forEach(p=>{
+              p.classList.remove('active-page','page-enter');
+              p.hidden=true;
+              p.style.display='none';
+          });
+          target.classList.add('active-page');
+          target.hidden=false;
+          target.style.display='block';
+          void target.offsetWidth;
+          target.classList.add('page-enter');
+          console.log('Showing page container:',target.id,'innerHTML len:',target.innerHTML.length);
 
-        try{
+          try{
             if(page === 'customers'){
                 renderCustomersPage();
             }
@@ -1390,10 +1401,16 @@ function updateDashboardCharts(orders, periodDays = 7){
             if(page === 'audit'){
                 renderAuditPage();
             }
-        } catch(err){
-            console.error('Renderer error for page', page, err);
-            target.innerHTML = `<div style="color:#EF4444;padding:16px">Error loading page: ${err.message || err}</div>`;
-        }
+          }catch(err){
+              console.error('Renderer error for page',page,err);
+              target.innerHTML=`<div style="color:#EF4444;padding:16px">Error loading page: ${err.message||err}</div>`;
+          }
+        };
+        if(previous&&typeof previous.animate==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+          previous.getAnimations().forEach(animation=>animation.cancel());
+          const exit=previous.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-5px)'}],{duration:110,easing:'ease-in',fill:'both'});
+          exit.finished.then(activateTarget).catch(()=>{});
+        }else activateTarget();
     }
     // The mobile dock is wired outside this setup closure; expose only these
     // two navigation actions so its controls can use the existing page flow.
@@ -1490,23 +1507,21 @@ function showProfessionalConfirm(message,title='Please confirm',confirmLabel='Co
   });
 }
 function showProfessionalNotice(message,title='Done',type='success'){
-    return new Promise(resolve=>{
-        document.getElementById('professionalNoticeModal')?.remove();
-        const modal=document.createElement('div');modal.id='professionalNoticeModal';modal.className='quick-order-modal-backdrop professional-notice-backdrop';
-        const icon=type==='error'?'fa-circle-exclamation':'fa-circle-check';
-        modal.innerHTML=`<div class="quick-order-modal professional-notice" role="alertdialog" aria-modal="true" aria-labelledby="professionalNoticeTitle"><div class="quick-order-modal-header"><span class="notice-icon ${type}"><i class="fa-solid ${icon}"></i></span><h2 id="professionalNoticeTitle">${escapeHtml(title)}</h2></div><p>${escapeHtml(message)}</p><button class="btn notice-ok" type="button">Done</button></div>`;
-        document.body.appendChild(modal);
-        let finished=false;
-        const finish=()=>{if(finished)return;finished=true;clearTimeout(autoDismiss);modal.remove();resolve();};
-        let touchStartX=0,touchStartY=0;
-        const notice=modal.querySelector('.professional-notice');
-        notice.addEventListener('pointerdown',event=>{touchStartX=event.clientX;touchStartY=event.clientY;event.currentTarget.setPointerCapture?.(event.pointerId);});
-        notice.addEventListener('pointerup',event=>{const dx=event.clientX-touchStartX,dy=event.clientY-touchStartY;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy))finish();});
-        const autoDismiss=setTimeout(finish,5000);
-        modal.querySelector('.notice-ok').addEventListener('click',finish);
-        modal.addEventListener('click',event=>{if(event.target===modal)finish();});
-        modal.querySelector('.notice-ok').focus();
-    });
+    return new Promise(resolve=>showAdminToast(message,type,{title,onClose:resolve}));
+}
+
+function auditDetailsMarkup(details){
+    let data=details;
+    if(typeof data==='string'){try{data=JSON.parse(data);}catch{return `<span>${escapeHtml(data)}</span>`;}}
+    if(!data||typeof data!=='object'||Array.isArray(data))return `<span class="audit-empty-detail">${escapeHtml(data==null?'No additional details':String(data))}</span>`;
+    const labels={customer:'Customer',status:'Status',assignedTo:'Assigned to',fields:'Changed fields',email:'Email',role:'Role',active:'Account active',teamId:'Team',managerUid:'Manager',leaderUid:'Team leader',totalAmount:'Total',paymentStatus:'Payment'};
+    const entries=Object.entries(data).filter(([key])=>!['teamId','managerUid','leaderUid'].includes(key));
+    if(!entries.length)return '<span class="audit-empty-detail">No additional details</span>';
+    return `<div class="audit-detail-list">${entries.map(([key,value])=>{
+        const label=labels[key]||key.replace(/([A-Z])/g,' $1').replace(/^./,letter=>letter.toUpperCase());
+        const formatted=Array.isArray(value)?value.join(', '):typeof value==='boolean'?value?'Yes':'No':value&&typeof value==='object'?JSON.stringify(value):String(value??'—');
+        return `<div class="audit-detail"><b>${escapeHtml(label)}</b><span>${escapeHtml(formatted)}</span></div>`;
+    }).join('')}</div>`;
 }
 
 function getNotificationReadIds(){
@@ -1589,21 +1604,67 @@ function showLogoutModal(){
   setTimeout(()=>document.getElementById('logoutCancelBtn')?.focus(),50);
 }
 window.showLogoutModal=showLogoutModal;
-function showAdminToast(message,type='success'){
-  let toast=document.getElementById('adminToast');
-  if(!toast){toast=document.createElement('div');toast.id='adminToast';toast.className='admin-toast';document.body.appendChild(toast);}
-  toast.className='admin-toast '+type; toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');toast.style.pointerEvents='auto';toast.style.touchAction='pan-y';toast.innerHTML=`<i class="fa-solid ${type==='error'?'fa-circle-exclamation':'fa-circle-check'}"></i><span>${escapeHtml(message)}</span>`;
-  if(!toast.dataset.swipeBound){
-    toast.dataset.swipeBound='1';let startX=0,startY=0;
-    toast.addEventListener('pointerdown',event=>{startX=event.clientX;startY=event.clientY;event.currentTarget.setPointerCapture?.(event.pointerId);});
-    toast.addEventListener('pointerup',event=>{const dx=event.clientX-startX,dy=event.clientY-startY;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)){clearTimeout(window._adminToastTimer);toast.classList.remove('show');}});
+function showAdminToast(message,type='success',options={}){
+  const kind=['success','error','warning','info'].includes(type)?type:'info';
+  let layer=document.getElementById('globalNoticeLayer');
+  if(!layer){
+    layer=document.createElement('div');layer.id='globalNoticeLayer';layer.className='global-notice-layer';layer.hidden=true;
+    layer.innerHTML='<section class="global-notice" role="status" aria-live="polite" aria-atomic="true"><span class="global-notice-icon" aria-hidden="true"></span><div class="global-notice-copy"><strong class="global-notice-title"></strong><p class="global-notice-message"></p></div><button class="global-notice-close" type="button" aria-label="Dismiss notification"><i class="fa-solid fa-xmark"></i></button></section>';
+    document.body.appendChild(layer);
+    const card=layer.querySelector('.global-notice');let startX=0,startY=0;
+    // Do not capture the pointer here: pointer capture retargets the close
+    // button's click to the card in Chromium, making the X appear unresponsive.
+    card.addEventListener('pointerdown',event=>{startX=event.clientX;startY=event.clientY;});
+    card.addEventListener('pointerup',event=>{const dx=event.clientX-startX,dy=event.clientY-startY;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy))dismissGlobalNotice();});
+    layer.querySelector('.global-notice-close').addEventListener('click',event=>{event.stopPropagation();dismissGlobalNotice();});
+    layer.addEventListener('click',event=>{if(event.target===layer)dismissGlobalNotice();});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!layer.hidden)dismissGlobalNotice();});
   }
-  clearTimeout(window._adminToastTimer); window._adminToastTimer=setTimeout(()=>toast.classList.remove('show'),5000);
-  requestAnimationFrame(()=>toast.classList.add('show'));
+  clearTimeout(window._globalNoticeTimer);
+  if(typeof window._globalNoticeOnClose==='function')window._globalNoticeOnClose();
+  window._globalNoticeOnClose=typeof options.onClose==='function'?options.onClose:null;
+  const icon={success:'fa-circle-check',error:'fa-circle-exclamation',warning:'fa-triangle-exclamation',info:'fa-circle-info'}[kind];
+  const title=options.title||({success:'Completed',error:'Action failed',warning:'Please note',info:'Information'}[kind]);
+  const card=layer.querySelector('.global-notice');
+  card.dataset.type=kind;card.setAttribute('role',kind==='error'?'alert':'status');
+  card.querySelector('.global-notice-icon').innerHTML=`<i class="fa-solid ${icon}"></i>`;
+  card.querySelector('.global-notice-title').textContent=title;
+  card.querySelector('.global-notice-message').textContent=String(message||'');
+  layer.hidden=false;requestAnimationFrame(()=>layer.classList.add('is-visible'));
+  if(kind!=='error')window._globalNoticeTimer=setTimeout(dismissGlobalNotice,5000);
+  return layer;
+}
+function dismissGlobalNotice(){
+  const layer=document.getElementById('globalNoticeLayer');if(!layer||layer.hidden)return;
+  clearTimeout(window._globalNoticeTimer);layer.classList.remove('is-visible');
+  const callback=window._globalNoticeOnClose;window._globalNoticeOnClose=null;callback?.();
+  setTimeout(()=>{if(!layer.classList.contains('is-visible'))layer.hidden=true;},180);
+}
+window.showAppNotice=showAdminToast;
+
+function setupClickAnimations(){
+    const interactive='button,a[href],[role="button"],input[type="button"],input[type="submit"],input[type="checkbox"],input[type="radio"],select,summary,[data-page]';
+    const animate=element=>{
+        if(!element||element.disabled||element.getAttribute('aria-disabled')==='true')return;
+        element.classList.remove('click-feedback');
+        void element.offsetWidth;
+        element.classList.add('click-feedback');
+        clearTimeout(element._clickFeedbackTimer);
+        element._clickFeedbackTimer=setTimeout(()=>element.classList.remove('click-feedback'),260);
+    };
+    document.addEventListener('click',event=>{
+        const element=event.target instanceof Element?event.target.closest(interactive):null;
+        if(element)animate(element);
+    },true);
+    document.addEventListener('change',event=>{
+        const element=event.target instanceof Element?event.target.closest('select,input[type="checkbox"],input[type="radio"]'):null;
+        if(element)animate(element);
+    },true);
 }
 
 // Functional controls that are visible across the admin UI.
 function setupAdminControls(){
+    setupClickAnimations();
     bindCancellationToggle('orderStatus','createCancellationWrap','createCancellationReason');
 
     const logoutBtn=document.getElementById('logoutBtn'); logoutBtn?.addEventListener('click', ()=>showLogoutModal());
@@ -1848,7 +1909,7 @@ function downloadSalesWorkbook(orders, selectedKey, allMonths){
     const wb=XLSX.utils.book_new();
     const keys=Object.keys(groups).sort((a,b)=>b.localeCompare(a));
     if(!keys.length){ showAdminToast('There are no orders to export yet.','error'); return; }
-    if(allMonths){
+    try{if(allMonths){
         const summaryRows=[['SPACE CRAFTING INTERIORS Ã¢â‚¬â€ SALES SUMMARY'],['Generated',new Date().toLocaleString([], {hour:'numeric',minute:'2-digit',hour12:true})],['Month','Orders','Delivered','Cancelled',`Revenue (${businessCurrencySymbol()})`,`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`]];
         keys.forEach(key=>{const items=groups[key];summaryRows.push([salesMonthLabel(key),items.length,items.filter(o=>o.status==='Delivered').length,items.filter(o=>o.status==='Cancelled').length,items.reduce((s,o)=>s+(Number(o.totalAmount)||0),0),items.reduce((s,o)=>s+(Number(o.paidAmount)||0),0),items.reduce((s,o)=>s+calculateBalance(o),0)]);});
         const summary=XLSX.utils.aoa_to_sheet(summaryRows); summary['!cols']=[{wch:24},{wch:12},{wch:14},{wch:14},{wch:15},{wch:15},{wch:18}]; summary['!freeze']={xSplit:0,ySplit:3}; summary['A1'].s={font:{bold:true,color:'FFFFFF',sz:16},fill:{fgColor:{rgb:'1D4ED8'}}}; summary['A3'].s={font:{bold:true,color:'FFFFFF'},fill:{fgColor:{rgb:'0F172A'}}}; XLSX.utils.book_append_sheet(wb,summary,'Sales Summary');
@@ -1857,6 +1918,8 @@ function downloadSalesWorkbook(orders, selectedKey, allMonths){
     } else {
         const key=selectedKey||keys[0]; const items=groups[key]||[]; const ws=buildSalesSheet(items,salesMonthLabel(key)); XLSX.utils.book_append_sheet(wb,ws,safeSheetName(salesMonthLabel(key))); XLSX.writeFile(wb,`Space-Crafting-Interiors-Sales-${safeFileName(salesMonthLabel(key))}.xlsx`);
     }
+    showAdminToast('Sales workbook downloaded successfully.','success');
+    }catch(error){console.error('Sales workbook export failed:',error);showAdminToast(error.message||'Sales workbook could not be exported.','error');}
 }
 function safeSheetName(name){ return String(name).replace(/[\\/?*\[\]:]/g,'').slice(0,31) || 'Sales'; }
 function safeFileName(name){ return String(name).replace(/[^a-z0-9_-]+/gi,'-').replace(/^-|-$/g,'') || 'Month'; }
@@ -1968,7 +2031,7 @@ function renderCustomersPage_legacy(){
 }
 
 
-function roleKeyForStaff(user){return user.role==='admin'||user.role==='Administrator'||user.role==='owner'?'admin':user.role==='manager'&&Number(user.hierarchyVersion||0)>=2?'manager':user.role==='team_leader'||user.role==='manager'?'team_leader':'user';}
+function roleKeyForStaff(user){return normalizeStaffRole(user);}
 function canManageStaffAccount(user){
     if(!user||user.uid===currentUid())return false;
     if(isAdmin())return true;
@@ -2329,51 +2392,61 @@ function renderSettingsPage(){
           await setupOrderAssignments();
         }
         localStorage.setItem(`theme:${currentUid()}`,nextTheme);
-        applyRoleUI();applyThemePreference(nextTheme);renderOrders(window._orders||[]);message.textContent='Profile saved.';
-      }catch(error){message.textContent=error.message||'Could not save profile.';}
+        applyRoleUI();applyThemePreference(nextTheme);renderOrders(window._orders||[]);message.textContent='';showAdminToast('Profile and preferences saved.','success',{title:'Profile saved'});
+      }catch(error){message.textContent='';showAdminToast(error.message||'Could not save profile.','error',{title:'Profile not saved'});}
       finally{button.disabled=false;button.innerHTML='<i class="fa-solid fa-floppy-disk"></i> Save profile';}
     });
     document.getElementById('saveNotificationSettings').addEventListener('click',async event=>{
       const button=event.currentTarget,message=document.getElementById('notificationSettingsMessage');button.disabled=true;
       const notificationPreferences={overdue:document.getElementById('notifyOverdue').checked,today:document.getElementById('notifyToday').checked,balance:document.getElementById('notifyBalance').checked};
-      try{await updateDoc(doc(db,'users',currentUid()),{notificationPreferences,updatedAt:new Date().toISOString()});window.currentProfile={...window.currentProfile,notificationPreferences};renderNotifications(window._orders||[]);message.textContent='Notification preferences saved.';}
-      catch(error){message.textContent=error.message||'Could not save notification preferences.';}
+      try{await updateDoc(doc(db,'users',currentUid()),{notificationPreferences,updatedAt:new Date().toISOString()});window.currentProfile={...window.currentProfile,notificationPreferences};renderNotifications(window._orders||[]);message.textContent='';showAdminToast('Notification preferences saved.','success',{title:'Settings saved'});}
+      catch(error){message.textContent='';showAdminToast(error.message||'Could not save notification preferences.','error',{title:'Settings not saved'});}
       finally{button.disabled=false;}
     });
     document.getElementById('saveOrderDefaults').addEventListener('click',async event=>{
       const button=event.currentTarget,message=document.getElementById('orderDefaultsMessage');button.disabled=true;
       const orderDefaults={status:document.getElementById('defaultOrderStatus').value,paymentMethod:document.getElementById('defaultPaymentMethod').value};
-      try{await updateDoc(doc(db,'users',currentUid()),{orderDefaults,updatedAt:new Date().toISOString()});window.currentProfile={...window.currentProfile,orderDefaults};message.textContent='Order defaults saved for your next order.';}
-      catch(error){message.textContent=error.message||'Could not save order defaults.';}
+      try{await updateDoc(doc(db,'users',currentUid()),{orderDefaults,updatedAt:new Date().toISOString()});window.currentProfile={...window.currentProfile,orderDefaults};message.textContent='';showAdminToast('Order defaults saved for your next order.','success',{title:'Settings saved'});}
+      catch(error){message.textContent='';showAdminToast(error.message||'Could not save order defaults.','error',{title:'Settings not saved'});}
       finally{button.disabled=false;}
     });
     document.getElementById('saveBusinessSettings')?.addEventListener('click',async event=>{
       const button=event.currentTarget,message=document.getElementById('businessSettingsMessage');button.disabled=true;
       const settings={name:document.getElementById('businessName').value.trim(),phone:document.getElementById('businessPhone').value.trim(),email:document.getElementById('businessEmail').value.trim(),website:document.getElementById('businessWebsite').value.trim(),logoUrl:document.getElementById('businessLogoUrl').value.trim(),address:document.getElementById('businessAddress').value.trim(),currency:document.getElementById('businessCurrency').value,updatedAt:new Date().toISOString(),updatedBy:currentUid()};
-      try{if(!settings.name)throw new Error('Enter a business name.');await setDoc(doc(db,'settings','businessProfile'),settings,{merge:true});window.businessSettings=settings;applyCurrencyDisplay();renderOrders(window._orders||[]);message.textContent='Business details saved.';}
-      catch(error){message.textContent=error.message||'Could not save business details.';}
+      try{if(!settings.name)throw new Error('Enter a business name.');await setDoc(doc(db,'settings','businessProfile'),settings,{merge:true});window.businessSettings=settings;applyCurrencyDisplay();renderOrders(window._orders||[]);message.textContent='';showAdminToast('Business details saved.','success',{title:'Settings saved'});}
+      catch(error){message.textContent='';showAdminToast(error.message||'Could not save business details.','error',{title:'Settings not saved'});}
       finally{button.disabled=false;}
     });
     document.getElementById('saveInvoiceSettings')?.addEventListener('click',async event=>{
       const button=event.currentTarget,message=document.getElementById('invoiceSettingsMessage');button.disabled=true;
       const settings={footer:document.getElementById('invoiceFooter').value.trim(),terms:document.getElementById('invoiceTerms').value.trim(),updatedAt:new Date().toISOString(),updatedBy:currentUid()};
-      try{await setDoc(doc(db,'settings','invoicePreferences'),settings,{merge:true});window.invoiceSettings=settings;message.textContent='Invoice preferences saved.';}
-      catch(error){message.textContent=error.message||'Could not save invoice preferences.';}
+      try{await setDoc(doc(db,'settings','invoicePreferences'),settings,{merge:true});window.invoiceSettings=settings;message.textContent='';showAdminToast('Invoice preferences saved.','success',{title:'Settings saved'});}
+      catch(error){message.textContent='';showAdminToast(error.message||'Could not save invoice preferences.','error',{title:'Settings not saved'});}
       finally{button.disabled=false;}
     });
     document.getElementById('resetPasswordBtn').addEventListener('click',async event=>{
       const button=event.currentTarget,message=document.getElementById('securityMessage');button.disabled=true;button.textContent='Sending...';
-      try{await sendPasswordResetEmail(auth,auth.currentUser.email);message.textContent='Password reset link sent to your sign-in email.';}
-      catch(error){message.textContent=error.message||'Could not send the reset email.';}
+      try{await sendPasswordResetEmail(auth,auth.currentUser.email);message.textContent='';showAdminToast('Password reset link sent to your sign-in email.','success',{title:'Email sent'});}
+      catch(error){message.textContent='';showAdminToast(error.message||'Could not send the reset email.','error',{title:'Email not sent'});}
       finally{button.disabled=false;button.textContent='Send password reset link';}
     });
     document.getElementById('openBackupSettings')?.addEventListener('click',()=>document.querySelector('.menu a[data-page="backup"]')?.click());
     document.getElementById('openAuditSettings')?.addEventListener('click',()=>document.querySelector('.menu a[data-page="audit"]')?.click());
 }
 
+let systemThemeMedia=null;
+let activeThemePreference='dark';
 function applyThemePreference(preference){
-    const mode=preference==='system'?(window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):preference;
+    activeThemePreference=['system','light','dark'].includes(preference)?preference:'dark';
+    if(!systemThemeMedia&&window.matchMedia){
+        systemThemeMedia=window.matchMedia('(prefers-color-scheme: light)');
+        const syncSystemTheme=()=>{if(activeThemePreference==='system')document.documentElement.dataset.theme=systemThemeMedia.matches?'light':'dark';};
+        systemThemeMedia.addEventListener?.('change',syncSystemTheme);
+        if(!systemThemeMedia.addEventListener)systemThemeMedia.addListener?.(syncSystemTheme);
+    }
+    const mode=activeThemePreference==='system'?(systemThemeMedia?.matches?'light':'dark'):activeThemePreference;
     document.documentElement.dataset.theme=mode==='light'?'light':'dark';
+    document.documentElement.dataset.themePreference=activeThemePreference;
 }
 
 
@@ -2430,29 +2503,16 @@ async function setupOrderAssignments(){
         const actorUid=currentUid();
         const label=person=>person.name||person.email||'Staff member';
         const activePeople=people.filter(person=>person.active!==false).sort((a,b)=>label(a).localeCompare(label(b)));
-        const managers=activePeople.filter(person=>['admin','administrator','owner'].includes(String(person.role||'').toLowerCase())||String(person.role||'').toLowerCase()==='manager'&&Number(person.hierarchyVersion||0)>=2);
-        const leaders=activePeople.filter(person=>['admin','administrator','owner','manager','team_leader','team leader'].includes(String(person.role||'').toLowerCase()));
-        const members=activePeople;
         const setOptions=(select,items,placeholder,selected='')=>{
             select.innerHTML=`<option value="">${placeholder}</option>`+items.map(person=>`<option value="${escapeHtml(person.uid)}">${escapeHtml(person.optionLabel||label(person))}</option>`).join('');
-            if(selected&&items.some(person=>person.uid===selected))select.value=selected;
+            select.value=selected&&items.some(person=>person.uid===selected)?selected:'';
+            select.disabled=false;
         };
-        setOptions(managerSelect,managers,'Select manager',current.managerUid||current.teamId||actorUid);
-        const refreshMembers=()=>{
-            const leaderId=leaderSelect.value;
-            const options=leaderId?members.filter(person=>person.uid===leaderId||person.leaderUid===leaderId||(!person.leaderUid&&person.teamId===leaderId)):members;
-            setOptions(memberSelect,options,'Select member',memberSelect.value||actorUid);
-        };
-        const refreshLeaders=()=>{
-            const managerId=managerSelect.value;
-            const options=managerId?leaders.filter(person=>person.uid===managerId||person.managerUid===managerId||person.teamId===managerId):leaders;
-            setOptions(leaderSelect,options,'Select team leader',leaderSelect.value||current.leaderUid||actorUid);
-            refreshMembers();
-        };
-        managerSelect.onchange=()=>{leaderSelect.value='';memberSelect.value='';refreshLeaders();};
-        leaderSelect.onchange=()=>{memberSelect.value='';refreshMembers();};
-        refreshLeaders();
-        memberSelect.value=memberSelect.value||actorUid;
+        const defaultManager=current.managerUid||current.teamId||actorUid;
+        const defaultLeader=current.leaderUid||actorUid;
+        setOptions(managerSelect,activePeople,'Select manager',defaultManager);
+        setOptions(leaderSelect,activePeople,'Select team leader',defaultLeader);
+        setOptions(memberSelect,activePeople,'Select member',actorUid);
         const assignedTo=document.getElementById('createAssignedTo');
         if(assignedTo)assignedTo.value=memberSelect.value;
         memberSelect.onchange=()=>{
@@ -2466,7 +2526,7 @@ async function exportBusinessBackup(){
     if(!isAdmin())return;
     const button=document.getElementById('backupBtn');if(button){button.disabled=true;button.textContent='Preparing backup...';}
     try{
-        const names=['orders','publicOrders','customers','users','auditLogs','settings','products'];
+        const names=['orders','publicOrders','customers','users','staffDirectory','auditLogs','settings','products'];
         const collections=await Promise.all(names.map(async name=>{
             const snapshot=await getDocs(collection(db,name));
             return [name,snapshot.docs.map(item=>({id:item.id,...item.data()}))];
@@ -2505,7 +2565,7 @@ async function renderAuditPage(){
         const rows=[];
         snapshot.forEach(item=>rows.push({id:item.id,...item.data()}));
         rows.sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));
-        body.innerHTML=rows.slice(0,250).map(row=>`<tr><td>${escapeHtml(formatHistoryDate(row.at))}</td><td><strong>${escapeHtml(row.actorName||'Ã¢â‚¬â€')}</strong><small>${escapeHtml(row.actorRole||'')}</small></td><td>${escapeHtml(row.action||'Ã¢â‚¬â€')}</td><td>${escapeHtml(row.orderId||'Ã¢â‚¬â€')}</td><td>${escapeHtml(JSON.stringify(row.details||{}))}</td></tr>`).join('')||'<tr><td colspan="5" class="team-empty">No activity recorded yet.</td></tr>';
+        body.innerHTML=rows.slice(0,250).map(row=>`<tr><td>${escapeHtml(formatHistoryDate(row.at))}</td><td class="audit-staff"><strong>${escapeHtml(row.actorName||'Unknown staff')}</strong><small>${escapeHtml(row.actorRole||'Staff')}</small></td><td>${escapeHtml(row.action||'Activity')}</td><td>${escapeHtml(row.orderId||'—')}</td><td>${auditDetailsMarkup(row.details)}</td></tr>`).join('')||'<tr><td colspan="5" class="team-empty">No activity recorded yet.</td></tr>';
     }catch(error){body.innerHTML='<tr><td colspan="5" class="team-empty">Audit log unavailable.</td></tr>';}
 }
 document.getElementById('refreshAuditBtn')?.addEventListener('click',renderAuditPage);document.getElementById('backupBtn')?.addEventListener('click',exportBusinessBackup);initBackupReminder();
