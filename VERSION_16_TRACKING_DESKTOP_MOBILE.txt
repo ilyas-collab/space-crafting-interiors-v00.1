@@ -1,0 +1,6 @@
+VERSION 16 — TRUE DESKTOP / MOBILE TRACKING VIEW
+- Desktop/laptop tracking result uses a wide full-screen command-center panel.
+- Desktop uses a 3-column information grid and wide delivery timeline.
+- Mobile keeps a separate compact 2-column/3-column phone-first layout.
+- Small tablets use a dedicated intermediate desktop layout.
+- Existing Firebase, tracking logic, Rescheduled handling, WhatsApp button and other features preserved.

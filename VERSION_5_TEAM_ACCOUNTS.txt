@@ -1,0 +1,24 @@
+VERSION 5 — TEAM ACCOUNTS & PROFESSIONAL LOGIN
+
+Added:
+- Fully responsive professional login for laptop, tablet and mobile.
+- Password visibility toggle.
+- Password reset from login screen.
+- Admin-only Team Accounts section.
+- Multiple individual Firebase Authentication accounts for staff.
+- Each staff member owns their own orders/customers.
+- Admin sees all orders; team members see only their own orders.
+- New orders record createdBy and createdByName.
+- Staff account reset-password action.
+- Staff deactivate/reactivate action.
+- Firestore rules enforce order ownership.
+- Deactivated staff are blocked from the dashboard.
+
+ONE-TIME OWNER SETUP:
+Create users/{OWNER_FIREBASE_UID} with:
+name: owner name
+email: owner email
+role: admin
+active: true
+
+See TEAM_ACCOUNT_SETUP.txt for details.

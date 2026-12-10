@@ -1,0 +1,24 @@
+Comfort Furniture Tracking — Business Hub Upgrade
+
+Added (excluding the requested Finance items and data-safety work):
+- Customer CRM profiles with order history, spend and balance snapshot
+- Customer search and quick actions
+- Quote builder with WhatsApp copy and convert-to-order flow
+- Smart sales/product suggestion assistant
+- Listing generator
+- Customer reply generator
+- Global Ctrl/Cmd+K command search
+- Order tags (URGENT, COD, VIP, LANDLORD etc.)
+- Order duplication
+- Product image URL field and catalogue thumbnails
+- Inventory reservation/decrement on new orders and restore on cancellation
+- Order Map using OpenStreetMap + address geocoding
+- Automatic coordinate enrichment for existing orders without coordinates
+- Top order areas on map
+- Route & capacity planner grouped by postcode area
+- Delivery capacity setting
+- Reschedule history support when an order is rescheduled repeatedly
+- Existing Rescheduled date + reason workflow preserved
+- Delivery Driver section remains removed
+
+Finance items 6-10 from the requested list were intentionally not added as new features.

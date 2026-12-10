@@ -1,0 +1,23 @@
+SPACE CRAFTING INTERIORS — TEAM ACCOUNT SETUP
+
+ACCOUNT LEVELS
+1. Main Manager (admin): full-system access; creates and manages Team Leaders.
+2. Team Leader (manager): manages members and records for one team only.
+3. Team Member (user): creates and manages their own customer and order records.
+
+INITIAL MAIN MANAGER SETUP
+1. Sign in with the owner's Firebase Authentication account.
+2. In Firestore, create users/{owner-auth-uid} with name, email, role = admin, and active = true.
+3. Publish firestore.rules before enabling team accounts.
+4. Sign in and create Team Leaders from the Teams page. Team Member accounts are created by their Team Leader.
+
+TEAM OWNERSHIP
+The app writes teamId and leaderUid to Team Leader profiles, Team Member profiles, and new orders. Firestore rules use these fields to enforce team boundaries. Do not remove or edit these fields manually.
+
+EXISTING DATA
+Legacy orders without teamId/leaderUid are not automatically assigned to a team. Before restricting access, use an administrator migration to add the correct teamId and leaderUid to each legacy order and leaderUid/teamId to each existing member profile. The correct assignment cannot be inferred safely from the old order records.
+
+The previous customer list was derived from orders rather than stored as customer documents. Existing customer data must be imported into the customers collection (with teamId, leaderUid, and createdBy) or recreated from the customer page before Team Leaders can manage it as a customer database.
+
+ACCOUNT REMOVAL
+Removing a team account profile blocks access to the management app but does not delete the Firebase Authentication identity. Permanently deleting Auth users requires a trusted Firebase Admin SDK backend; this browser app intentionally does not hold privileged credentials.

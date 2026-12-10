@@ -1,0 +1,17 @@
+COMFORT FURNITURE TRACKING — FINAL VERSION 14
+
+Final production build prepared on 12 August 2026.
+
+Included:
+- Driver/driver-contact fields and Delivery staff role removed from the UI and active JavaScript flows.
+- Permanent Firebase order deletion retained; no archive workflow.
+- Product & Inventory management page with SKU, category, cost, selling price, stock and low-stock alerts.
+- Multi-product order builder with quantities and automatic order total.
+- Customer tracking now includes ordered products when available.
+- Professional invoices, reports, sales export, calendar, team accounts, activity log and backup retained.
+- Firebase products security rules added; only administrators can create/update/delete products.
+- Status email notification workflow retained.
+- Existing legacy driver fields in old Firebase documents are not displayed by this build.
+
+IMPORTANT:
+The included firestore.rules must be published in Firebase for the new Products collection permissions to take effect.

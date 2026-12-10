@@ -1,0 +1,19 @@
+COMFORT FURNITURE TRACKING — VERSION 3
+
+Implemented:
+- Order editing with customer, product, quantity, address, payment, price, status and notes.
+- Cancellation reason field and customer-facing cancellation reason.
+- Complete status history modal with timestamps.
+- Customer tracking timeline shows exact update date/time.
+- Search now includes product, address and notes.
+- Expanded CSV export with email/product/quantity/cancellation reason.
+- Printable invoice includes cancellation reason when applicable and a QR code linking to customer tracking.
+- New-order email notification to the store Gmail and confirmation email to the customer when email is provided.
+- Existing status-change email notifications remain enabled.
+- Public tracking data remains customer-safe.
+- No delivery-driver/team fields were added, per request.
+
+Before deploy:
+1. Keep GMAIL_USER and GMAIL_APP_PASSWORD in Netlify environment variables.
+2. Apply firestore.rules in Firebase.
+3. Redeploy Netlify.

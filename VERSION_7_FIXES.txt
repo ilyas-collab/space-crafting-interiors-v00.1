@@ -1,0 +1,6 @@
+VERSION 7 - FUNCTIONALITY FIX
+- Fixed admin.js syntax error that prevented the entire module from loading.
+- Fixed Firebase auth initialization race by waiting for onAuthStateChanged.
+- Added page renderer hooks for Team Performance, Activity Log and Backup.
+- Fixed login password-eye button positioning and input spacing on desktop/mobile.
+- Bumped admin.js cache version to v12.

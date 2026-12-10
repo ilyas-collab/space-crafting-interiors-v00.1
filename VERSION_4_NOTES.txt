@@ -1,0 +1,47 @@
+COMFORT FURNITURE TRACKING — VERSION 4
+
+Functional cleanup and dashboard upgrade.
+
+FIXED / MADE FUNCTIONAL
+- Products sidebar option now opens a real Products & Sales page with product order counts, units and revenue.
+- Reports sidebar option now opens a real Reports page with KPIs, status breakdown and CSV export.
+- Customers > View Orders navigation now works correctly.
+- Notifications panel now uses live order data instead of placeholder notifications.
+- Mark all read now updates the notification badge.
+- Dashboard chart period button cycles through This week / This month / All time.
+- Dashboard status cards are clickable and open filtered Orders.
+- Print Orders now opens a clean print-only orders report instead of printing the whole dashboard.
+- Mobile sidebar behavior moved into the main admin JavaScript and duplicate navigation/search scripts were removed.
+- Search, invoice, history, edit and delete actions remain connected to Firebase.
+- Order creation validates customer, phone, product and cancellation reason when needed.
+- Status changes require a cancellation reason when status is Cancelled.
+- Non-cancelled orders no longer retain stale cancellation reasons.
+- Edit timestamps now use ISO timestamps for consistent history sorting.
+- Default delivery date respects the saved Settings delivery-days value.
+- Email notification switches are respected by the admin client.
+- Dashboard counters remain based on the full order set when a table is filtered.
+- Admin tracking lookup safely escapes order data before rendering.
+- Customer table output is escaped before rendering.
+- Currency setting is reflected in admin amount formatting.
+
+KEPT FROM PREVIOUS VERSIONS
+- Firebase authentication
+- Firestore private orders + public customer tracking copy
+- Status history and customer tracking timeline
+- Customer-safe public tracking data
+- Gmail/Netlify email function
+- CSV export
+- Invoice printing with QR tracking code
+- WhatsApp support link
+- Responsive admin dashboard
+
+INTENTIONALLY NOT ADDED
+- Delivery driver / driver phone / delivery slot / delivery notes fields were intentionally left out per the request.
+
+DEPLOYMENT
+- Redeploy the project to Netlify after replacing the old files.
+- Keep GMAIL_USER and GMAIL_APP_PASSWORD in Netlify environment variables for email notifications.
+- Keep Firebase Firestore rules deployed from firestore.rules.
+
+- Cancellation status email now has a dedicated professional cancellation message and displays the exact admin-entered cancellation reason.
+- Customer tracking cancellation reason is highlighted clearly in red.

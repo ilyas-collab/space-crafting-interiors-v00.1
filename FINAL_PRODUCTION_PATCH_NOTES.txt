@@ -1,0 +1,33 @@
+Comfort Furniture — FINAL PRODUCTION UI + ORDERS FIX
+=====================================================
+
+This build addresses the requested critical admin issues:
+
+1. Historical orders:
+   - Admin/Manager load BOTH /orders and /publicOrders.
+   - Duplicate tracking IDs are de-duplicated with /orders taking precedence.
+   - Legacy public-only orders remain visible and editable/archivable for Admin/Manager.
+   - New orders continue to use private /orders + public tracking copy.
+
+2. Top spacing:
+   - Added safe top inset for the application shell and fixed/sticky header/sidebar positioning.
+
+3. Quick Actions:
+   - Create Order, Update Order, and Edit Orders moved near the top of the sidebar.
+   - Sidebar is independently scrollable.
+   - Create/Update forms are no longer visible on the Dashboard; they open in responsive modals from Quick Actions.
+
+4. Overflow:
+   - Sidebar profile is fixed inside the available sidebar height.
+   - Menu scrolls without pushing the profile into the bottom edge.
+   - Tables have horizontal overflow handling.
+   - Mobile sidebar uses the same responsive open/close state.
+
+5. Legacy order editing:
+   - Update/Edit/Archive logic detects whether an order lives in /orders or only /publicOrders.
+   - Firestore rules permit Admin/Manager to maintain legacy public-only orders.
+
+Deployment:
+- Publish firestore.rules in Firebase Console.
+- Deploy the complete folder/ZIP.
+- Hard refresh browser once after deployment (Ctrl+Shift+R).

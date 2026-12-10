@@ -1,0 +1,20 @@
+COMFORT FURNITURE TRACKING — VERSION 2
+
+What was upgraded:
+1. Customer-safe publicOrders: phone, address, email and private notes are no longer published.
+2. Status history: every status change is timestamped and shown on the customer timeline.
+3. Customer tracking: cleaner status card, product/quantity, dates, payment, total and optional WhatsApp support.
+4. Product + quantity fields added to Create/Edit Order.
+5. Admin mobile layout and responsive order tables improved.
+6. Admin login redesigned with password visibility and better error handling.
+7. Gmail status notification Netlify Function included.
+8. Firestore security rules included.
+9. Existing publicOrders are re-synchronized from private orders on admin load to scrub old private fields.
+10. Tracking URL supports ?tracking=CF-XXXX-XXX for direct links.
+
+DEPLOY CHECKLIST
+- Upload/deploy the whole folder to Netlify.
+- Set GMAIL_USER and GMAIL_APP_PASSWORD in Netlify environment variables.
+- Deploy firestore.rules in Firebase Console -> Firestore -> Rules.
+- In Admin Settings, set supportPhone if you want the WhatsApp button on customer tracking.
+- Test: create order -> track -> change status -> verify timeline -> verify email.

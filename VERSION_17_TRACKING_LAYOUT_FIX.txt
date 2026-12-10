@@ -1,0 +1,6 @@
+VERSION 17 — TRUE DESKTOP / MOBILE TRACKING FIX
+
+- Moved #result tracking dialog host directly under <body>.
+- Prevents hero-card backdrop-filter/animation from creating a containing block for fixed modal positioning.
+- Desktop tracking dialog can now use the full viewport width defined by the desktop layout.
+- Mobile remains compact and phone-first through existing mobile media rules.

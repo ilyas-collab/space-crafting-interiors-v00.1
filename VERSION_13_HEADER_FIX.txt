@@ -1,0 +1,7 @@
+Comfort Furniture V13 Header Fix
+
+- Unified sidebar brand and main header vertical rhythm.
+- Main header remains sticky while dashboard/page content scrolls.
+- Removed unnecessary top spacing.
+- Sidebar brand and header subtitle lines align.
+- Responsive desktop/tablet/mobile header sizing preserved.

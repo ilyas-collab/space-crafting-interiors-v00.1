@@ -1,0 +1,65 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn(){ return request.auth != null; }
+    function profile(){ return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function active(){ return signedIn() && profile().active != false; }
+    function role(){ return profile().get('role', 'user'); }
+    function admin(){ return active() && role() in ['admin','Administrator','owner']; }
+    function newManager(){ return active() && role() == 'manager' && profile().get('hierarchyVersion', 0) >= 2; }
+    function leader(){ return active() && (role() == 'team_leader' || (role() == 'manager' && profile().get('hierarchyVersion', 0) < 2)); }
+    function manager(){ return admin() || newManager(); }
+    function teamId(){ return profile().get('managerUid', profile().get('teamId', profile().get('leaderUid', request.auth.uid))); }
+    function managerOwns(data){ return newManager() && (data.get('managerUid', '') == request.auth.uid || data.get('teamId', '') == request.auth.uid); }
+    function leaderOwns(data){ return leader() && (data.get('leaderUid', '') == request.auth.uid || (role() == 'manager' && data.get('teamId', '') == request.auth.uid)); }
+    function sameTeam(data){ return managerOwns(data) || leaderOwns(data); }
+    function memberOwns(data){ return data.get('createdBy', '') == request.auth.uid || data.get('assignedTo', '') == request.auth.uid; }
+    function validOrderTeam(){ return admin() || (request.resource.data.get('managerUid', teamId()) == teamId() && request.resource.data.get('teamId', teamId()) == teamId()); }
+    function orderRead(){ return admin() || (newManager() && managerOwns(resource.data)) || (leader() && leaderOwns(resource.data)) || (active() && memberOwns(resource.data)); }
+    function scopedUserRead(user){ return admin() || (newManager() && (user.get('managerUid', '') == request.auth.uid || user.get('teamId', '') == request.auth.uid)) || (leader() && user.get('leaderUid', '') == request.auth.uid); }
+    function leaderBelongsToManager(leaderUid){ return leaderUid == request.auth.uid || (leaderUid != '' && (get(/databases/$(database)/documents/users/$(leaderUid)).data.get('managerUid', '') == request.auth.uid || get(/databases/$(database)/documents/users/$(leaderUid)).data.get('teamId', '') == request.auth.uid)); }
+    function managerCanCreateUser(){ return newManager() && request.resource.data.get('managerUid', '') == request.auth.uid && request.resource.data.get('teamId', '') == request.auth.uid && request.resource.data.get('role', '') in ['team_leader','user','sales','viewer']; }
+    function leaderCanCreateUser(){ return leader() && request.resource.data.get('leaderUid', '') == request.auth.uid && request.resource.data.get('managerUid', teamId()) == teamId() && request.resource.data.get('teamId', teamId()) == teamId() && request.resource.data.get('role', '') in ['user','sales','viewer']; }
+    function managerCanManageUser(data){ return newManager() && (data.get('managerUid', '') == request.auth.uid || data.get('teamId', '') == request.auth.uid) && (data.get('role', '') in ['team_leader','user','sales','viewer'] || (data.get('role', '') == 'manager' && data.get('hierarchyVersion', 0) < 2)); }
+    function leaderCanManageUser(data){ return leader() && data.get('leaderUid', '') == request.auth.uid && data.get('role', '') in ['user','sales','viewer']; }
+    match /users/{uid}{
+      allow read: if signedIn() && (request.auth.uid == uid || (active() && (profile().get('managerUid', '') == uid || profile().get('teamId', '') == uid || profile().get('leaderUid', '') == uid)) || scopedUserRead(resource.data));
+      allow create: if admin() || managerCanCreateUser() || leaderCanCreateUser();
+      allow update: if admin()
+        || (managerCanManageUser(resource.data) && request.resource.data.get('managerUid', '') == request.auth.uid && request.resource.data.get('teamId', '') == request.auth.uid && request.resource.data.get('role', '') in ['team_leader','user'] && (request.resource.data.get('role', '') == 'team_leader' && request.resource.data.get('leaderUid', '') == uid || request.resource.data.get('role', '') == 'user' && leaderBelongsToManager(request.resource.data.get('leaderUid', ''))))
+        || (leaderCanManageUser(resource.data) && request.resource.data.get('leaderUid', '') == request.auth.uid && request.resource.data.get('managerUid', teamId()) == teamId() && request.resource.data.get('teamId', teamId()) == teamId() && request.resource.data.get('role', '') in ['user'])
+        || (signedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['theme','dateFormat','timeZone','notificationPreferences','orderDefaults','updatedAt']));
+      allow delete: if admin() || managerCanManageUser(resource.data) || leaderCanManageUser(resource.data);
+    }
+    match /orders/{id}{
+      allow read: if orderRead();
+      // Every active staff account may create orders, but the creator must be
+      // themselves and the order must remain in their assigned manager team.
+      allow create: if active() && request.resource.data.get('createdBy', '') == request.auth.uid && validOrderTeam();
+      allow update: if admin()
+        || (resource.data.get('deleted', false) != true && newManager() && managerOwns(resource.data) && request.resource.data.get('deleted', false) == resource.data.get('deleted', false) && request.resource.data.get('managerUid', request.auth.uid) == request.auth.uid && request.resource.data.get('teamId', request.auth.uid) == request.auth.uid)
+        || (resource.data.get('deleted', false) != true && leader() && leaderOwns(resource.data) && request.resource.data.get('deleted', false) == resource.data.get('deleted', false) && request.resource.data.get('leaderUid', request.auth.uid) == request.auth.uid && request.resource.data.get('managerUid', teamId()) == teamId() && request.resource.data.get('teamId', teamId()) == teamId())
+        || (resource.data.get('deleted', false) != true && active() && role() in ['sales','user'] && memberOwns(resource.data) && request.resource.data.get('deleted', false) == resource.data.get('deleted', false) && request.resource.data.get('teamId', teamId()) == resource.data.get('teamId', teamId()) && request.resource.data.get('leaderUid', '') == resource.data.get('leaderUid', '') && request.resource.data.get('managerUid', teamId()) == resource.data.get('managerUid', teamId()) && request.resource.data.get('assignedTo', '') == resource.data.get('assignedTo', '') && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', ''));
+      allow delete: if admin() && resource.data.get('deleted', false) == true;
+    }
+    match /customers/{id}{
+      allow read: if orderRead();
+      allow create: if active() && request.resource.data.get('createdBy', '') == request.auth.uid && validOrderTeam();
+      allow update: if admin();
+      allow delete: if admin() && resource.data.get('deleted', false) == true;
+    }
+    match /publicOrders/{id}{
+      allow read: if orderRead();
+      allow create: if false;
+      allow update: if admin() || (resource.data.get('deleted', false) != true && newManager() && managerOwns(resource.data) && request.resource.data.get('deleted', false) == resource.data.get('deleted', false) && request.resource.data.get('managerUid', request.auth.uid) == request.auth.uid && request.resource.data.get('teamId', request.auth.uid) == request.auth.uid) || (resource.data.get('deleted', false) != true && leader() && leaderOwns(resource.data) && request.resource.data.get('deleted', false) == resource.data.get('deleted', false) && request.resource.data.get('leaderUid', request.auth.uid) == request.auth.uid && request.resource.data.get('managerUid', teamId()) == teamId() && request.resource.data.get('teamId', teamId()) == teamId()) || (resource.data.get('deleted', false) != true && active() && role() in ['sales','user'] && memberOwns(resource.data) && request.resource.data.get('deleted', false) == resource.data.get('deleted', false) && request.resource.data.get('teamId', teamId()) == resource.data.get('teamId', teamId()) && request.resource.data.get('leaderUid', '') == resource.data.get('leaderUid', '') && request.resource.data.get('managerUid', teamId()) == resource.data.get('managerUid', teamId()) && request.resource.data.get('assignedTo', '') == resource.data.get('assignedTo', '') && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', ''));
+      allow delete: if admin() && resource.data.get('deleted', false) == true;
+    }
+    match /auditLogs/{id}{
+      allow read: if admin() || (newManager() && resource.data.get('teamId', '') == request.auth.uid) || (leader() && (resource.data.get('leaderUid', '') == request.auth.uid || (role() == 'manager' && resource.data.get('teamId', '') == request.auth.uid))) || (active() && resource.data.get('actorUid', '') == request.auth.uid);
+      allow create: if active() && request.resource.data.get('actorUid', '') == request.auth.uid && request.resource.data.get('teamId', teamId()) == teamId();
+      allow update, delete: if admin();
+    }
+    match /settings/{id}{ allow read: if active(); allow create, update, delete: if admin(); }
+    match /products/{id}{ allow read: if active(); allow create, update, delete: if admin(); }
+  }
+}

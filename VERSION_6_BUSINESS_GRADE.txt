@@ -1,0 +1,19 @@
+Comfort Furniture — Business Grade v6
+
+Added:
+- Team roles: admin, manager, sales/user, delivery, viewer.
+- Manager/admin order assignment.
+- Delivery users see assigned orders.
+- Team performance and commission dashboard.
+- Per-order commission rate/amount; delivered orders count as earned.
+- Activity/audit log.
+- Archive instead of destructive delete.
+- Duplicate customer warning by phone.
+- Local JSON backup export.
+- Stronger Firestore ownership/assignment rules.
+
+Before deployment:
+1. Publish firestore.rules in Firebase Console.
+2. Ensure every login has users/{UID} with role and active=true.
+3. Existing legacy orders without createdBy remain admin/manager territory.
+4. The browser backup is a convenience export, not a replacement for Firebase backups.
