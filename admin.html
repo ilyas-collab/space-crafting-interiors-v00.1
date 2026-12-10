@@ -1908,7 +1908,7 @@ Customer records, team orders & sales management
 
   <div class="search top-search">
   <i class="fa-solid fa-magnifying-glass"></i>
-    <input id="globalSearchInput" class="search-input" type="search" enterkeyhint="search" aria-label="Search orders" placeholder="Search orders...">
+    <input id="globalSearchInput" class="search-input" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search orders" placeholder="Search orders...">
 </div>
 
   <div class="navbar-date" id="navbarDateTime"><i class="fa-regular fa-calendar"></i><span></span></div>
@@ -2431,6 +2431,7 @@ Browse customer records and jump to order history.
       <div class="sales-live"><span></span> Live from Orders</div>
     </div>
     <div class="sales-table-wrap">
+      <div class="sales-scroll-hint"><i class="fa-solid fa-arrows-left-right"></i> Swipe or scroll horizontally to see every sales detail</div>
       <table class="sales-table">
         <thead>
           <tr><th>#</th><th>Order ID</th><th>Customer Name</th><th>Phone</th><th>Address</th><th>Floor</th><th>Postcode</th><th>Product Details</th><th>Booking Date</th><th>Delivery Date</th><th>Manager</th><th>Team Leader</th><th>Member</th><th>Status</th><th>Total</th><th>Payment Method</th><th>Payment Status</th><th>Paid</th><th>Balance Due</th><th>Cancellation</th></tr>
@@ -2510,7 +2511,7 @@ Configure admin settings and save preferences locally.
 <nav class="mobile-bottom-nav" aria-label="Main navigation">
   <a href="#" data-page="dashboard" class="is-active" aria-label="Home"><i class="fa-solid fa-house"></i><span>Home</span></a>
   <a href="#" data-page="orders" aria-label="Orders"><i class="fa-solid fa-clipboard-list"></i><span>Orders</span></a>
-  <button type="button" data-quick-action="create" aria-label="Create order"><i class="fa-solid fa-plus"></i><span>Create</span></button>
+  <button type="button" data-mobile-create aria-label="Create order"><i class="fa-solid fa-plus"></i><span>Create</span></button>
   <a href="#" data-page="customers" aria-label="Customers"><i class="fa-solid fa-users"></i><span>People</span></a>
   <button type="button" class="mobile-more-btn" aria-label="More navigation" aria-expanded="false"><i class="fa-solid fa-ellipsis"></i><span>More</span></button>
 </nav>
@@ -2526,6 +2527,7 @@ Configure admin settings and save preferences locally.
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script>
+  var adminBootErrorTimer = 0;
   window.__adminModuleReady = false;
   window.__adminAuthReady = false;
   window.__adminProfileReady = false;
@@ -2541,9 +2543,15 @@ Configure admin settings and save preferences locally.
       notice.id = 'adminBootError';
       notice.setAttribute('role', 'alert');
       notice.style.cssText = 'position:fixed;z-index:10000;left:16px;right:16px;bottom:16px;max-width:760px;margin:auto;padding:14px 16px;border:1px solid rgba(239,91,101,.42);border-radius:12px;background:#241b23;color:#f8fafc;box-shadow:0 12px 36px rgba(0,0,0,.35);font:13px/1.5 Inter,system-ui,sans-serif';
+      notice.style.touchAction = 'pan-y';
+      var startX = 0, startY = 0;
+      notice.addEventListener('pointerdown', function(event) { startX=event.clientX; startY=event.clientY; event.currentTarget.setPointerCapture?.(event.pointerId); });
+      notice.addEventListener('pointerup', function(event) { var dx=event.clientX-startX, dy=event.clientY-startY; if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)){notice.remove();clearTimeout(adminBootErrorTimer);} });
       document.body.appendChild(notice);
     }
     notice.textContent = message;
+    clearTimeout(adminBootErrorTimer);
+    adminBootErrorTimer = setTimeout(function(){notice.remove();},5000);
   };
   window.addEventListener('unhandledrejection', function(event) {
     console.error('Management app action failed:', event.reason);
@@ -2596,7 +2604,7 @@ Configure admin settings and save preferences locally.
 @media(max-width:680px){.edit-modal-backdrop{align-items:flex-start;padding:10px}.edit-modal{width:100%;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);padding:17px;border-radius:17px}.edit-modal-header{align-items:flex-start;gap:10px}.edit-modal-header h2{font-size:16px}.edit-grid{grid-template-columns:minmax(0,1fr);gap:13px}.edit-grid .full-width{grid-column:auto}}
 </style>
 <style id="open-orders-card-polish">.ops-order-link{width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer}.ops-order-link:hover{border-color:rgba(214,182,111,.48);background:rgba(214,182,111,.08)}.ops-order-link:focus-visible{outline:2px solid #D6B66F;outline-offset:2px}.ops-order-link>span:first-child{min-width:0;overflow:hidden}.ops-order-link strong,.ops-order-link small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style>
-<script type="module" src="js/admin.js?v=33" onerror="window.__showAdminBootError('The management page could not finish loading. Please refresh and try again.');"></script>
+<script type="module" src="js/admin.js?v=37" onerror="window.__showAdminBootError('The management page could not finish loading. Please refresh and try again.');"></script>
 <script type="module" src="js/business_hub.js?v=3"></script>
 
 <script type="module">
@@ -2630,10 +2638,58 @@ body.command-open{overflow:hidden;}
 .command-backdrop[hidden]{display:none!important;}
 </style>
 
+<style id="sales-sheet-and-order-view">
+.sales-scroll-hint{display:none}
+.sales-table-wrap{position:relative;max-width:100%;overflow:auto;overscroll-behavior-x:contain;scrollbar-color:#64748b #111827;scrollbar-width:thin}
+.sales-table{width:100%;min-width:2500px;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.sales-table th,.sales-table td{padding:13px 12px;vertical-align:middle;line-height:1.45;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+.sales-table th{height:52px;background:#111827;border-bottom:1px solid rgba(148,163,184,.18);font-size:10px;letter-spacing:.065em}
+.sales-table td{height:62px;border-bottom:1px solid rgba(148,163,184,.13);font-size:12px;color:#E2E8F0}
+.sales-table tbody tr:hover td{background:rgba(59,130,246,.06)}
+.sales-table th:nth-child(1),.sales-table td:nth-child(1){width:54px;min-width:54px;max-width:54px;text-align:center;position:sticky;left:0;z-index:2;background:#172337}
+.sales-table th:nth-child(2),.sales-table td:nth-child(2){width:170px;min-width:170px;max-width:170px;position:sticky;left:54px;z-index:2;background:#172337}
+.sales-table th:nth-child(3),.sales-table td:nth-child(3){width:175px}
+.sales-table th:nth-child(4),.sales-table td:nth-child(4){width:140px}
+.sales-table th:nth-child(5),.sales-table td:nth-child(5){width:250px}
+.sales-table th:nth-child(6),.sales-table td:nth-child(6){width:78px}
+.sales-table th:nth-child(7),.sales-table td:nth-child(7){width:110px}
+.sales-table th:nth-child(8),.sales-table td:nth-child(8){width:280px}
+.sales-table th:nth-child(9),.sales-table td:nth-child(9),.sales-table th:nth-child(10),.sales-table td:nth-child(10){width:150px}
+.sales-table th:nth-child(11),.sales-table td:nth-child(11),.sales-table th:nth-child(12),.sales-table td:nth-child(12),.sales-table th:nth-child(13),.sales-table td:nth-child(13){width:150px}
+.sales-table th:nth-child(14),.sales-table td:nth-child(14){width:115px}
+.sales-table th:nth-child(15),.sales-table td:nth-child(15){width:120px}
+.sales-table th:nth-child(16),.sales-table td:nth-child(16),.sales-table th:nth-child(17),.sales-table td:nth-child(17){width:150px}
+.sales-table th:nth-child(18),.sales-table td:nth-child(18){width:105px}
+.sales-table th:nth-child(19),.sales-table td:nth-child(19){width:125px}
+.sales-table th:nth-child(20),.sales-table td:nth-child(20){width:240px}
+.sales-table .sales-number-cell,.sales-table .sales-money-cell{white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+.sales-table .sales-id{display:block;white-space:normal;overflow-wrap:anywhere;color:#C7D8F0;font-size:11px}
+.sales-table .sales-products-cell,.sales-table .sales-wrap-cell{white-space:pre-wrap;overflow-wrap:anywhere}
+.sales-table .sales-status,.sales-table .payment-badge{white-space:nowrap}
+.order-view-backdrop{position:fixed;inset:0;z-index:10030;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(2,6,23,.76);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.order-view-modal{display:flex;flex-direction:column;width:min(850px,100%);max-height:min(92vh,900px);max-height:min(92dvh,900px);overflow:hidden;border:1px solid rgba(148,163,184,.2);border-radius:22px;background:linear-gradient(150deg,#1b2940,#101a2b);box-shadow:0 30px 100px rgba(0,0,0,.52)}
+.order-view-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:22px 24px;border-bottom:1px solid rgba(148,163,184,.15)}
+.order-view-modal>.order-view-header{position:static!important;inset:auto!important;width:auto!important;height:auto!important;min-height:0!important;padding:22px 24px!important;background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;z-index:auto!important}
+.order-view-kicker{display:block;color:#D6B66F;font-size:10px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+.order-view-kicker i{margin-right:6px}.order-view-header h2{margin:7px 0 3px;color:#F8FAFC;font-size:22px;letter-spacing:-.03em}.order-view-header p{color:#91A2BB;font-size:12px;overflow-wrap:anywhere}
+.order-view-close{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border:1px solid rgba(148,163,184,.2);border-radius:12px;background:#152238;color:#DCE6F4;cursor:pointer}
+.order-view-scroll{overflow:auto;padding:18px 24px 22px}.order-view-status-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:16px}.order-view-booked{margin-left:auto;color:#9AABC2;font-size:11px}
+.order-view-section{padding:16px 0;border-top:1px solid rgba(148,163,184,.12)}.order-view-section h3{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:#E8EFF8;font-size:13px}.order-view-section h3 i{color:#D6B66F;font-size:13px}
+.order-view-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.order-view-field{min-width:0;padding:11px 12px;border:1px solid rgba(148,163,184,.13);border-radius:12px;background:rgba(8,15,28,.3)}.order-view-field.wide{grid-column:1/-1}.order-view-field>span{display:block;margin-bottom:5px;color:#8FA1BA;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.order-view-field>strong{display:block;color:#F1F5FA;font-size:12px;font-weight:650;overflow-wrap:anywhere}.order-view-money .order-view-field>strong{font-size:15px}
+.order-view-long-text{padding:13px;border:1px solid rgba(148,163,184,.13);border-radius:12px;background:rgba(8,15,28,.3);color:#E2E8F0;font-size:12px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.order-view-history{display:grid;gap:12px}.order-view-history-item{display:flex;gap:10px}.order-view-history-dot{flex:0 0 9px;width:9px;height:9px;margin-top:4px;border-radius:50%;background:#D6B66F;box-shadow:0 0 0 4px rgba(214,182,111,.12)}.order-view-history-item strong,.order-view-history-item small{display:block}.order-view-history-item strong{font-size:12px}.order-view-history-item small,.order-view-history-item p,.order-view-muted{margin:3px 0 0;color:#91A2BB;font-size:11px;line-height:1.5}.order-view-footer{display:flex;justify-content:flex-end;gap:9px;padding:14px 24px;border-top:1px solid rgba(148,163,184,.14);background:rgba(7,13,24,.35)}.order-view-footer button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 14px;border:1px solid rgba(148,163,184,.19);border-radius:11px;background:#1A2940;color:#E6EDF7;font-size:12px;font-weight:700;cursor:pointer}.order-view-footer .order-view-edit{border-color:rgba(214,182,111,.35);background:linear-gradient(135deg,#D6B66F,#B58B35);color:#101827}
+.viewOrderBtn{color:#93C5FD}
+@media(max-width:700px){.sales-scroll-hint{position:sticky;left:0;display:flex;align-items:center;gap:7px;padding:9px 12px;background:#111827;color:#93A9C6;font-size:10px}.sales-sheet-head{align-items:flex-start;gap:10px;padding:15px}.sales-sheet-head h3{font-size:17px}.sales-live{white-space:nowrap;font-size:10px}.sales-table{min-width:2500px}.order-view-backdrop{align-items:flex-end;padding:0}.order-view-modal{width:100%;max-height:94vh;max-height:94dvh;border-radius:22px 22px 0 0}.order-view-header{padding:17px 18px}.order-view-header h2{font-size:19px}.order-view-scroll{padding:14px 17px 18px}.order-view-footer{padding:12px 17px calc(12px + env(safe-area-inset-bottom))}.order-view-footer button{flex:1}.order-view-booked{margin-left:0;width:100%}}
+@media(max-width:420px){.order-view-grid{grid-template-columns:1fr 1fr;gap:7px}.order-view-field{padding:9px}.order-view-field>strong{font-size:11px}.order-view-field.wide{grid-column:1/-1}}
+</style>
+
 <style id="mobile-app-shell">
 .mobile-drawer-backdrop,.mobile-bottom-nav{display:none}
 .mobile-bottom-nav [hidden]{display:none!important}
 @media(max-width:700px){
+  #editOrderModal{z-index:12000!important}
+  body.modal-open .mobile-bottom-nav{visibility:hidden;pointer-events:none}
+  body.modal-open .header-actions .top-search{visibility:hidden;pointer-events:none}
+  .admin-toast{right:10px!important;left:10px!important;bottom:calc(82px + env(safe-area-inset-bottom))!important;max-width:none!important;pointer-events:auto!important;touch-action:pan-y;z-index:20000!important}
   html,body{width:100%;min-width:0;overflow-x:clip}
   body{display:block;min-height:100dvh;padding:0 0 calc(76px + env(safe-area-inset-bottom))!important;background:#0B1220}
   main{width:100%!important;min-width:0;margin:0!important;padding:68px 0 calc(86px + env(safe-area-inset-bottom))!important}
@@ -2665,9 +2721,9 @@ body.command-open{overflow:hidden;}
   .mobile-bottom-nav i{font-size:16px;line-height:1}
   .mobile-bottom-nav a.is-active{color:#E8C875;background:rgba(214,182,111,.10)}
   .mobile-bottom-nav a.is-active::before{content:'';position:absolute;top:3px;width:18px;height:2px;border-radius:9px;background:#D6B66F}
-  .mobile-bottom-nav>[data-quick-action="create"]{height:52px;margin-top:-18px;border:4px solid #0B1220;border-radius:18px;background:linear-gradient(145deg,#E8C875,#B58B35);color:#111827;box-shadow:0 7px 20px rgba(181,139,53,.28)}
-  .mobile-bottom-nav>[data-quick-action="create"] i{font-size:19px}
-  .mobile-bottom-nav>[data-quick-action="create"] span{font-size:8px}
+  .mobile-bottom-nav>[data-mobile-create]{height:52px;margin-top:-18px;border:4px solid #0B1220;border-radius:18px;background:linear-gradient(145deg,#E8C875,#B58B35);color:#111827;box-shadow:0 7px 20px rgba(181,139,53,.28)}
+  .mobile-bottom-nav>[data-mobile-create] i{font-size:19px}
+  .mobile-bottom-nav>[data-mobile-create] span{font-size:8px}
   .dashboard{width:100%;min-width:0;padding:15px 13px calc(15px + env(safe-area-inset-bottom))!important;gap:13px!important}
   .dashboardPage,.page{min-width:0}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;margin:0 0 2px!important}
@@ -2709,6 +2765,35 @@ body.command-open{overflow:hidden;}
   .card{padding:12px!important}
 }
 @media(prefers-reduced-motion:reduce){.mobile-bottom-nav,.mobile-drawer-backdrop,aside{transition:none!important}}
+</style>
+
+<style id="mobile-layout-followup">
+@media(max-width:700px){
+  #editOrderModal{z-index:12000!important}
+  body.modal-open .mobile-bottom-nav{visibility:hidden;pointer-events:none}
+  body.modal-open .header-actions .top-search{visibility:hidden;pointer-events:none}
+  .header-actions .top-search:focus-within .search-input{position:fixed!important;top:70px!important;left:12px!important;right:12px!important;width:auto!important;max-width:none!important;min-width:0!important;height:44px!important;padding:0 13px!important;opacity:1!important;border:1px solid #334155!important;border-radius:12px!important;background:#111C2D!important;z-index:1300!important;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .admin-toast{right:10px!important;left:10px!important;bottom:calc(82px + env(safe-area-inset-bottom))!important;max-width:none!important;pointer-events:auto!important;touch-action:pan-y;z-index:20000!important}
+  .mobile-bottom-nav{pointer-events:auto;touch-action:manipulation}
+  .mobile-bottom-nav>a,.mobile-bottom-nav>button{pointer-events:auto;touch-action:manipulation}
+  #dashboardPage.active-page{display:flex!important;flex-direction:column!important;gap:14px!important;min-width:0;width:100%;}
+  #dashboardPage>.analytics-grid{display:contents}
+  #dashboardPage>.analytics-grid>.chart-card.chart-wide{order:1;width:100%;min-width:0}
+  #dashboardPage>.analytics-grid>.chart-card:nth-of-type(2){order:2;width:100%;min-width:0}
+  #dashboardPage>.analytics-grid>.chart-card:nth-of-type(3){order:3;width:100%;min-width:0}
+  #dashboardPage>.stats{order:4;width:100%;min-width:0;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important;margin:0!important;padding:0 1px}
+  #dashboardPage>.ops-grid{order:5;width:100%;min-width:0;gap:14px!important}
+  #dashboardPage>.analytics-grid>.chart-card:nth-of-type(4){order:6;width:100%;min-width:0}
+  #dashboardPage>.analytics-grid>.activity-card{order:7;width:100%;min-width:0}
+  #dashboardPage .chart-card,#dashboardPage .activity-card,#dashboardPage .card,#dashboardPage .ops-card{min-width:0;max-width:100%;}
+  #teamPage,#teamPage.active-page,#teamPage .team-hero,#teamPage .team-grid,#teamPage .team-card,#teamPage form{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+  #teamPage .team-grid{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}
+  #teamPage .team-card{padding:16px!important;overflow:hidden}
+  #teamPage .team-field,#teamPage .team-field input,#teamPage .team-field select,#teamPage .team-field textarea{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+  #teamPage .team-create-btn{display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;width:100%;max-width:100%;min-width:0;height:auto;min-height:46px;padding:10px 12px;white-space:normal;text-align:center;line-height:1.35;overflow-wrap:anywhere}
+  #teamPage .team-table-wrap{display:block;width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+  #teamPage .team-table{width:100%;min-width:650px}
+}
 </style>
 
 </body>
