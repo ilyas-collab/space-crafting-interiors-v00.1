@@ -296,7 +296,7 @@ body:not(.login-screen) .activity-order > i:last-child { margin:8px 3px 0 0; col
 body:not(.login-screen) .notification { display:grid !important; place-items:center !important; flex:0 0 42px; padding:0 !important; }
 body:not(.login-screen) .notification > i { line-height:1; font-size:16px; }
 body:not(.login-screen) #notificationBadge[hidden] { display:none !important; }
-body:not(.login-screen) .notification #notificationBadge:not([hidden]) { position:absolute; top:-5px; right:-5px; display:grid; place-items:center; min-width:18px; height:18px; padding:0 4px; border:2px solid var(--bg-main); border-radius:999px; background:var(--red); color:#fff; font-size:9px; line-height:1; font-weight:800; animation:none !important; }
+body:not(.login-screen) .notification #notificationBadge:not([hidden]) { position:absolute; top:-5px; right:-5px; display:grid; place-items:center; min-width:18px; width:auto; height:18px; padding:0 5px; border:2px solid var(--bg-card); border-radius:999px; background:#D6B675; color:#182438; font-size:9px; line-height:1; font-weight:800; font-variant-numeric:tabular-nums; box-shadow:0 2px 7px rgba(0,0,0,.2); animation:none !important; }
 body:not(.login-screen) .notification-panel { z-index:200; width:min(370px,calc(100vw - 24px)); max-height:min(520px,calc(100dvh - 100px)); overflow:auto; overscroll-behavior:contain; }
 body:not(.login-screen) .notification-panel.is-open { animation: app-dropdown-enter .18s ease both; }
 body:not(.login-screen) .notification-panel.is-closing { pointer-events:none; animation: app-dropdown-exit .18s ease both; }
@@ -310,6 +310,7 @@ body:not(.login-screen) .notification-empty { display:flex; flex-direction:colum
 body:not(.login-screen) .notification-empty > i { color:var(--green); font-size:20px; }
 body:not(.login-screen) .notification-empty small { color:var(--muted); text-align:center; line-height:1.45; }
 body:not(.login-screen) .notification-panel-header button { color:var(--gold) !important; }
+body:not(.login-screen) .notification-panel-header button:disabled { opacity:.5; cursor:default; }
 @media(max-width:900px) { body:not(.login-screen) .notification-panel { top:74px !important; left:auto !important; right:12px !important; width:min(370px,calc(100vw - 24px)) !important; max-height:calc(100dvh - 90px) !important; } }
 @media(max-width:390px) { body:not(.login-screen) .notification-panel { top:68px !important; right:8px !important; width:calc(100vw - 16px) !important; } }
 
