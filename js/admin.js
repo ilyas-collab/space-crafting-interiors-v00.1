@@ -1361,12 +1361,15 @@ function updateDashboardCharts(orders, periodDays = 7){
     });
 
     let pageTransitionSequence=0;
-    function showAdminPage(page){
+    function showAdminPage(page,options={}){
         const target = document.getElementById(page+'Page');
         if(!target) {
             console.warn('Missing page container:', page+'Page');
             return;
         }
+        const routeLink=document.querySelector(`.menu a[data-page="${page}"]`);
+        if(routeLink?.closest('li')?.hidden||target.closest('[data-admin-only],[data-manager-only]')?.hidden)return;
+        try{localStorage.setItem(`sci:last-page:${currentUid()}`,page);}catch(error){console.warn('Current section could not be saved:',error);}
         document.querySelectorAll('.menu li').forEach(li=>li.classList.remove('active'));
         const activeLink = document.querySelector(`.menu a[data-page="${page}"]`);
         if(activeLink) activeLink.parentElement.classList.add('active');
@@ -1376,7 +1379,7 @@ function updateDashboardCharts(orders, periodDays = 7){
             else link.removeAttribute('aria-current');
         });
         const sequence=++pageTransitionSequence;
-        const previous=[...document.querySelectorAll('.page')].find(p=>p!==target&&!p.hidden&&getComputedStyle(p).display!=='none');
+        const previous=options.instant?null:[...document.querySelectorAll('.page')].find(p=>p!==target&&!p.hidden&&getComputedStyle(p).display!=='none');
         const activateTarget=()=>{
           if(sequence!==pageTransitionSequence)return;
           previous?.getAnimations?.().forEach(animation=>animation.cancel());
@@ -1811,6 +1814,10 @@ onAuthStateChanged(auth, async (user)=>{
     applyCurrencyDisplay();
     applyThemePreference(profile.theme||localStorage.getItem(`theme:${currentUid()}`)||'dark');
     applyRoleUI();
+    try{
+      const lastPage=localStorage.getItem(`sci:last-page:${currentUid()}`);
+      if(lastPage&&document.getElementById(`${lastPage}Page`))window.__showAdminPage?.(lastPage,{instant:true});
+    }catch(error){console.warn('Last section could not be restored:',error);}
     applyOrderDefaults();
     await setupOrderAssignments();
     await setupOrderItemsBuilder();
