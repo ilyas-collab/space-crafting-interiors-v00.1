@@ -234,7 +234,7 @@ function dateKeyInAppZone(value){
 }
 function formatOrderDateTime(value){
     const date=new Date(value||0);
-    if(Number.isNaN(date.getTime())||date.getTime()===0)return {date:'Not set',time:'Ã¢â‚¬â€',full:'Not set'};
+    if(Number.isNaN(date.getTime())||date.getTime()===0)return {date:'Not set',time:'-',full:'Not set'};
     const {locale,options}=formatLocaleOptions();
     try{return {date:date.toLocaleDateString(locale,options),time:date.toLocaleTimeString(locale,{...options,hour:'numeric',minute:'2-digit',hour12:true}),full:date.toLocaleString(locale,{...options,hour:'numeric',minute:'2-digit',hour12:true})};}
     catch{return {date:date.toLocaleDateString(),time:date.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:true}),full:date.toLocaleString(undefined,{hour:'numeric',minute:'2-digit',hour12:true})};}
@@ -249,7 +249,7 @@ function formatClockTime(value){
 }
 function formatAmount(amount){
     const value=Number(amount);
-    if(!Number.isFinite(value))return 'Ã¢â‚¬â€';
+    if(!Number.isFinite(value))return '-';
     const currency=window.businessSettings?.currency||'GBP';
     try{return new Intl.NumberFormat(undefined,{style:'currency',currency,minimumFractionDigits:0,maximumFractionDigits:2}).format(value);}
     catch{return `£${value.toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:2})}`;}
@@ -280,12 +280,14 @@ function applyOrderDefaults(){
 }
 
 function normalizePaidAmount(order){ return Math.max(0, Number(order?.paidAmount) || 0); }
-function calculateBalance(order){
-    const total=Math.max(0, Number(order?.totalAmount)||0);
-    const paid=normalizePaidAmount(order);
-    if(order?.paymentStatus === 'Refunded') return 0;
-    return Math.max(0, total-paid);
+function getPaymentSummary(order){
+    const total=Math.max(0,Number(order?.totalAmount)||0);
+    if(order?.paymentStatus==='Refunded')return {total,paid:normalizePaidAmount(order),balance:0,status:'Refunded'};
+    if(normalizeOrderStatus(order?.status)==='Delivered')return {total,paid:total,balance:0,status:'Paid'};
+    const paid=Math.min(total,normalizePaidAmount(order));
+    return {total,paid,balance:Math.max(0,total-paid),status:derivePaymentStatus(total,paid,order?.paymentStatus)};
 }
+function calculateBalance(order){ return getPaymentSummary(order).balance; }
 function derivePaymentStatus(total, paid, selected){
     const t=Math.max(0,Number(total)||0), p=Math.max(0,Number(paid)||0);
     if(selected === 'Refunded') return 'Refunded';
@@ -413,7 +415,7 @@ function syncBuilderTotal(){const amount=document.getElementById('totalAmount');
 async function setupOrderItemsBuilder(){
  const add=document.getElementById('addOrderItemBtn'); if(!add||add.dataset.bound)return; add.dataset.bound='1';
  try{const snap=await getDocs(collection(db,'products'));orderProductCatalogue=[];snap.forEach(d=>{const p=d.data()||{};if(p.active!==false)orderProductCatalogue.push({id:d.id,...p})});}catch(e){console.warn('Product catalogue unavailable',e)}
- add.addEventListener('click',async()=>{if(!orderProductCatalogue.length){showAdminToast('No active products found. Add products in Products first.','error');return}const modal=document.createElement('div');modal.className='quick-order-modal-backdrop';modal.innerHTML=`<div class="quick-order-modal" style="max-width:460px"><div class="quick-order-modal-header"><h2><i class="fa-solid fa-box"></i> Add Product</h2><button class="quick-order-close" type="button"><i class="fa-solid fa-xmark"></i></button></div><div class="team-field"><label>Product</label><select id="pickProduct" style="width:100%;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--bg-main);color:var(--text);padding:0 10px">${orderProductCatalogue.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.sku||'')} Ã¢â‚¬â€ ${escapeHtml(p.name||'')} · ${formatAmount(p.sellingPrice)}</option>`).join('')}</select></div><div class="team-field"><label>Quantity</label><input id="pickQty" type="number" min="1" value="1"></div><button id="confirmAddProduct" class="btn" type="button"><i class="fa-solid fa-plus"></i> Add to Order</button></div>`;document.body.appendChild(modal);const close=()=>removeModalWithAnimation(modal);modal.querySelector('.quick-order-close').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};modal.querySelector('#confirmAddProduct').onclick=()=>{const p=orderProductCatalogue.find(x=>x.id===modal.querySelector('#pickProduct').value);const q=Math.max(1,Number(modal.querySelector('#pickQty').value)||1);if(!p)return;const existing=draftOrderItems.find(x=>x.productId===p.id);if(existing)existing.quantity+=q;else draftOrderItems.push({productId:p.id,sku:p.sku||'',name:p.name||'',price:Number(p.sellingPrice)||0,quantity:q});close();renderOrderItems();syncBuilderTotal()};});
+ add.addEventListener('click',async()=>{if(!orderProductCatalogue.length){showAdminToast('No active products found. Add products in Products first.','error');return}const modal=document.createElement('div');modal.className='quick-order-modal-backdrop';modal.innerHTML=`<div class="quick-order-modal" style="max-width:460px"><div class="quick-order-modal-header"><h2><i class="fa-solid fa-box"></i> Add Product</h2><button class="quick-order-close" type="button"><i class="fa-solid fa-xmark"></i></button></div><div class="team-field"><label>Product</label><select id="pickProduct" style="width:100%;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--bg-main);color:var(--text);padding:0 10px">${orderProductCatalogue.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.sku||'')} - ${escapeHtml(p.name||'')} · ${formatAmount(p.sellingPrice)}</option>`).join('')}</select></div><div class="team-field"><label>Quantity</label><input id="pickQty" type="number" min="1" value="1"></div><button id="confirmAddProduct" class="btn" type="button"><i class="fa-solid fa-plus"></i> Add to Order</button></div>`;document.body.appendChild(modal);const close=()=>removeModalWithAnimation(modal);modal.querySelector('.quick-order-close').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};modal.querySelector('#confirmAddProduct').onclick=()=>{const p=orderProductCatalogue.find(x=>x.id===modal.querySelector('#pickProduct').value);const q=Math.max(1,Number(modal.querySelector('#pickQty').value)||1);if(!p)return;const existing=draftOrderItems.find(x=>x.productId===p.id);if(existing)existing.quantity+=q;else draftOrderItems.push({productId:p.id,sku:p.sku||'',name:p.name||'',price:Number(p.sellingPrice)||0,quantity:q});close();renderOrderItems();syncBuilderTotal()};});
  renderOrderItems();
 }
 
@@ -755,7 +757,6 @@ async function loadOrders(){
             if(empty) empty.innerHTML=`<tr><td colspan="10" style="text-align:center;padding:34px;color:#94A3B8"><i class="fa-solid fa-box-open" style="font-size:24px;display:block;margin-bottom:9px;color:#60A5FA"></i><strong style="display:block;color:#F8FAFC;margin-bottom:5px">No orders found</strong><span>Use Refresh to check for new orders.</span></td></tr>`;
         }
         if(document.getElementById('salesPage')) renderSalesPage(orders);
-        await loadOrderActivityEvents();
         renderNotifications(orders);
 
         console.info(`Loaded ${orders.length} orders from private + legacy collections`);
@@ -800,10 +801,10 @@ function renderOrders(orders){
             <td>${booking.date}</td>
             <td>${booking.time}</td>
             <td>${formatAmount(order.totalAmount)}</td>
-            <td>${escapeHtml(order.paymentMethod || 'â€”')}</td>
+            <td>${escapeHtml(order.paymentMethod || '-')}</td>
             <td class="${calculateBalance(order) > 0 ? 'balance-due' : 'balance-paid'}">${formatAmount(calculateBalance(order))}</td>
             <td>${Array.isArray(order.tags)&&order.tags.length?`<div class="order-tags">${order.tags.map(t=>`<span>${escapeHtml(t)}</span>`).join('')}</div>`:''}<span class="badge ${statusClass}">${escapeHtml(normalizeOrderStatus(order.status))}</span>${order.archived ? '<div class="status-reason" style="color:#FBBF24"><strong>Archived</strong> Historical record</div>' : ''}${order.status === 'Cancelled' && getCancellationReason(order) ? `<div class="status-reason"><strong>Reason of Cancellation</strong>${escapeHtml(getCancellationReason(order))}</div>` : order.status === 'Rescheduled' && (getRescheduleReason(order) || order.rescheduleDate) ? `<div class="status-reason"><strong>Rescheduled</strong>${escapeHtml(getRescheduleReason(order) || 'Date updated')}<br><strong>New Delivery Date:</strong> ${escapeHtml(order.rescheduleDate || order.expectedDeliveryDateTime || 'Not set')}</div>` : ''}</td>
-            <td><div class="table-actions"><button class="viewOrderBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="View full order" aria-label="View full order ${escapeHtml(order.id)}"><i class="fa-solid fa-eye"></i></button><button class="editBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="Edit order" aria-label="Edit order ${escapeHtml(order.id)}"><i class="fa-solid fa-pen-to-square"></i></button><button class="invoiceBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="Print invoice" aria-label="Print invoice for ${escapeHtml(order.id)}"><i class="fa-solid fa-file-invoice"></i></button>${deleteAction}</div></td>
+            <td><div class="table-actions"><button class="viewOrderBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="View full order" aria-label="View full order ${escapeHtml(order.id)}"><i class="fa-solid fa-eye"></i></button><button class="editBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="Edit order" aria-label="Edit order ${escapeHtml(order.id)}"><i class="fa-solid fa-pen-to-square"></i></button><button class="invoiceBtn order-action-btn" type="button" data-id="${escapeHtml(order.id)}" title="Print or save invoice as PDF" aria-label="Print or save invoice as PDF for ${escapeHtml(order.id)}"><i class="fa-solid fa-file-invoice"></i></button>${deleteAction}</div></td>
         `;
         tbody.appendChild(tr);
     });
@@ -1085,7 +1086,7 @@ function openViewOrder(order){
         ${status==='Cancelled'&&getCancellationReason(order)?`<section class="order-view-section"><h3><i class="fa-solid fa-circle-exclamation"></i> Cancellation reason</h3><div class="order-view-long-text">${escapeHtml(getCancellationReason(order))}</div></section>`:''}
         ${status==='Rescheduled'&&getRescheduleReason(order)?`<section class="order-view-section"><h3><i class="fa-solid fa-calendar-days"></i> Rescheduling reason</h3><div class="order-view-long-text">${escapeHtml(getRescheduleReason(order))}</div></section>`:''}
       </div>
-      <footer class="order-view-footer"><button class="order-view-print" type="button"><i class="fa-solid fa-file-invoice"></i> Print invoice</button><button class="order-view-edit" type="button"><i class="fa-solid fa-pen-to-square"></i> Edit order</button></footer>
+      <footer class="order-view-footer"><button class="order-view-print" type="button"><i class="fa-solid fa-file-pdf"></i> Print / Save PDF</button><button class="order-view-edit" type="button"><i class="fa-solid fa-pen-to-square"></i> Edit order</button></footer>
     </section>`;
     document.body.appendChild(modal);
     const close=()=>removeModalWithAnimation(modal,()=>document.removeEventListener('keydown',onKey));
@@ -1109,12 +1110,12 @@ function printInvoice_legacy(order){
     invoice.document.write(`<!doctype html><html><head><title>Invoice ${escapeHtml(order.id)}</title><style>
     *{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;color:#172033;background:#f8fafc;margin:0}.page{max-width:820px;margin:28px auto;background:#fff;padding:38px;box-shadow:0 12px 35px rgba(15,23,42,.08)}header{display:flex;justify-content:space-between;gap:25px;border-bottom:2px solid #e2e8f0;padding-bottom:22px;margin-bottom:25px}h1{margin:0;color:#2563eb;font-size:28px}h2{margin:0;font-size:18px}.muted{color:#64748b}.invoice-no{text-align:right}.invoice-no strong{display:block;font-size:18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:24px}.box{border:1px solid #e2e8f0;border-radius:12px;padding:15px}.label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;font-weight:800}.value{display:block;margin-top:5px;font-weight:700}.summary{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:18px 0}.summary .box strong{font-size:19px}.status{display:inline-block;padding:6px 10px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:12px}.paid{color:#059669}.due{color:#d97706}.history{padding:9px 0;border-bottom:1px solid #eef2f7}.history strong{display:inline-block;width:180px}.history span{color:#64748b;font-size:12px}.history em{display:block;color:#64748b;font-size:12px;margin-top:4px}.notes{white-space:pre-wrap;line-height:1.6}@media print{body{background:#fff}.page{margin:0;box-shadow:none;padding:0}@page{margin:14mm}}
     </style></head><body><div class="page"><header><div><h1>Space Crafting Interiors</h1><div class="muted">Professional Order Invoice & Receipt</div></div><div class="invoice-no"><span class="label">Order / Invoice</span><strong>${escapeHtml(order.id)}</strong><span class="muted">Issued ${escapeHtml(booking.date)}</span></div></header>
-    <div class="grid"><div class="box"><span class="label">Customer</span><span class="value">${escapeHtml(order.customer||'Ã¢â‚¬â€')}</span><span class="muted">${escapeHtml(order.phone||'Ã¢â‚¬â€')}</span><br><span class="muted">${escapeHtml(order.email||'')}</span></div><div class="box"><span class="label">Delivery</span><span class="value">${escapeHtml(order.address||'Ã¢â‚¬â€')}</span><span class="muted">${escapeHtml(order.floorNumber?`Floor: ${order.floorNumber}`:'')}</span><br><span class="muted">${escapeHtml(order.postcode||'')}</span>${order.productDetails?`<p class="muted"><strong>Products:</strong> ${escapeHtml(order.productDetails)}</p>`:''}</div></div>
+    <div class="grid"><div class="box"><span class="label">Customer</span><span class="value">${escapeHtml(order.customer||'-')}</span><span class="muted">${escapeHtml(order.phone||'-')}</span><br><span class="muted">${escapeHtml(order.email||'')}</span></div><div class="box"><span class="label">Delivery</span><span class="value">${escapeHtml(order.address||'-')}</span><span class="muted">${escapeHtml(order.floorNumber?`Floor: ${order.floorNumber}`:'')}</span><br><span class="muted">${escapeHtml(order.postcode||'')}</span>${order.productDetails?`<p class="muted"><strong>Products:</strong> ${escapeHtml(order.productDetails)}</p>`:''}</div></div>
     <div class="summary"><div class="box"><span class="label">Total</span><strong>${formatAmount(order.totalAmount)}</strong></div><div class="box"><span class="label">Paid</span><strong class="paid">${formatAmount(order.paidAmount||0)}</strong></div><div class="box"><span class="label">Balance Due</span><strong class="due">${formatAmount(balance)}</strong></div></div>
-    <div class="grid"><div class="box"><span class="label">Payment</span><span class="value">${escapeHtml(order.paymentMethod||'Ã¢â‚¬â€')}</span><span class="status">${escapeHtml(order.paymentStatus||'Unpaid')}</span></div><div class="box"><span class="label">Delivery Dates</span><span class="value">Booking: ${escapeHtml(booking.full)}</span><span class="muted">Expected: ${escapeHtml(delivery.full)}</span></div></div>
+    <div class="grid"><div class="box"><span class="label">Payment</span><span class="value">${escapeHtml(order.paymentMethod||'-')}</span><span class="status">${escapeHtml(order.paymentStatus||'Unpaid')}</span></div><div class="box"><span class="label">Delivery Dates</span><span class="value">Booking: ${escapeHtml(booking.full)}</span><span class="muted">Expected: ${escapeHtml(delivery.full)}</span></div></div>
     <div class="box"><span class="label">Current Status</span><span class="value"><span class="status">${escapeHtml(normalizeOrderStatus(order.status))}</span></span>${order.status==='Cancelled'&&getCancellationReason(order)?`<p class="muted"><strong>Reason of Cancellation:</strong> ${escapeHtml(getCancellationReason(order))}</p>`:order.status==='Rescheduled'&&(getRescheduleReason(order)||order.rescheduleDate)?`<p class="muted"><strong>Reason of Rescheduling:</strong> ${escapeHtml(getRescheduleReason(order)||'Not provided')}<br><strong>New Delivery Date:</strong> ${escapeHtml(order.rescheduleDate||order.expectedDeliveryDateTime||'Not set')}</p>`:''}</div>
     <div class="box" style="margin-top:14px"><span class="label">Status History</span><div style="margin-top:8px">${history||'<div class="muted">No status history recorded.</div>'}</div></div>
-    <div class="box" style="margin-top:14px"><span class="label">Order Notes</span><p class="notes">${escapeHtml(order.notes||'Ã¢â‚¬â€')}</p></div>
+    <div class="box" style="margin-top:14px"><span class="label">Order Notes</span><p class="notes">${escapeHtml(order.notes||'-')}</p></div>
     <p class="muted" style="margin-top:25px;font-size:12px">Thank you for choosing Space Crafting Interiors.</p></div><script>window.onload=()=>window.print();<\/script></body></html>`);
     invoice.document.close();
 }
@@ -1128,14 +1129,14 @@ function printInvoice(order){
     const status=normalizeOrderStatus(order.status);
     const booking=formatOrderDateTime(order.bookingDateTime||order.createdAt||order.updated);
     const delivery=formatOrderDateTime(order.expectedDeliveryDateTime);
-    const amountPaid=Number(order.paidAmount)||0;
+    const paymentSummary=getPaymentSummary(order);
     const notes=order.notes?`<section class="notes"><h2>Order notes</h2><p>${escapeHtml(order.notes)}</p></section>`:'';
     invoice.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice ${escapeHtml(order.id)}</title><style>
       *{box-sizing:border-box}body{font:14px/1.5 Arial,sans-serif;color:#172033;background:#f1f5f9;margin:0;padding:24px}.page{max-width:850px;margin:auto;background:#fff;padding:36px;border:1px solid #e2e8f0;border-radius:16px}header{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;padding-bottom:22px;border-bottom:2px solid #d6b66f}h1{font-size:25px;margin:8px 0 4px;color:#0f172a}h2{font-size:15px;margin:0 0 10px;color:#0f172a}.muted{color:#64748b}.brand-logo{max-width:160px;max-height:54px;object-fit:contain}.invoice-id{text-align:right}.invoice-id strong{display:block;font-size:18px;overflow-wrap:anywhere}.status{display:inline-block;margin-top:8px;padding:5px 10px;border-radius:999px;background:#f5eddc;color:#80621d;font-size:12px;font-weight:700}.section{margin-top:22px}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.detail{min-width:0;padding:12px;border:1px solid #e2e8f0;border-radius:10px}.detail span{display:block;color:#64748b;font-size:11px;margin-bottom:3px}.detail strong{display:block;overflow-wrap:anywhere}.product-description{min-height:120px;padding:18px;border:1px solid #e2e8f0;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.7}.totals{max-width:350px;margin:18px 0 0 auto}.totals div{display:flex;justify-content:space-between;gap:18px;padding:7px 0;border-bottom:1px solid #e2e8f0}.totals .grand{font-weight:800;font-size:17px;color:#0f172a}.notes{margin-top:22px;padding:14px;background:#f8fafc;border-radius:10px}.notes p{white-space:pre-wrap;margin:0}.terms{margin-top:20px;padding-top:14px;border-top:1px solid #e2e8f0;color:#64748b;font-size:12px}.footer{text-align:center;margin-top:16px;color:#64748b;font-size:12px}@media(max-width:600px){body{padding:0;background:#fff}.page{padding:20px;border:0;border-radius:0}header{flex-direction:column}.invoice-id{text-align:left}.details{grid-template-columns:1fr}}@media print{body{padding:0;background:#fff}.page{max-width:none;padding:0;border:0;border-radius:0}header,.detail,.product-description,.totals,.notes{break-inside:avoid}}
       </style></head><body><main class="page"><header><div>${business.logoUrl?`<img class="brand-logo" src="${escapeHtml(business.logoUrl)}" alt="">`:''}<h1>${escapeHtml(business.name||'Space Crafting Interiors')}</h1><div class="muted">${escapeHtml([business.phone,business.email,business.website].filter(Boolean).join(' · '))}</div>${business.address?`<div class="muted">${escapeHtml(business.address)}</div>`:''}</div><div class="invoice-id"><span class="muted">Invoice / Order ID</span><strong>${escapeHtml(order.id)}</strong><span class="muted">Booked ${escapeHtml(booking.date)}</span><br><span class="status">${escapeHtml(status)}</span></div></header>
       <section class="section"><h2>Customer & delivery</h2><div class="details"><div class="detail"><span>Customer</span><strong>${escapeHtml(order.customer||'')}</strong></div><div class="detail"><span>Phone</span><strong>${escapeHtml(order.phone||'')}</strong></div><div class="detail"><span>Address</span><strong>${escapeHtml(order.address||'')}</strong></div><div class="detail"><span>Floor / Postcode</span><strong>${escapeHtml([order.floorNumber?`Floor ${order.floorNumber}`:'',order.postcode||''].filter(Boolean).join(' · '))}</strong></div><div class="detail"><span>Delivery date</span><strong>${escapeHtml(delivery.date)}${order.expectedDeliveryTime?` · ${escapeHtml(formatClockTime(order.expectedDeliveryTime))}`:''}</strong></div><div class="detail"><span>Payment method</span><strong>${escapeHtml(order.paymentMethod||'')}</strong></div></div></section>
       <section class="section"><h2>Product details</h2><div class="product-description">${productDescription}</div></section>
-      <section class="section"><h2>Payment summary</h2><div class="detail"><span>Payment status</span><strong>${escapeHtml(order.paymentStatus||derivePaymentStatus(order.totalAmount,amountPaid,order.paymentStatus))}</strong></div><div class="totals"><div class="grand"><span>Total</span><strong>${formatAmount(order.totalAmount)}</strong></div><div><span>Paid</span><strong>${formatAmount(amountPaid)}</strong></div><div><span>Balance due</span><strong>${formatAmount(calculateBalance(order))}</strong></div></div></section>
+      <section class="section payment-summary"><h2>Payment summary</h2><div class="detail"><span>Payment status</span><strong>${escapeHtml(paymentSummary.status)}</strong></div><div class="totals"><div class="grand"><span>Total</span><strong>${formatAmount(paymentSummary.total)}</strong></div><div><span>Paid</span><strong>${formatAmount(paymentSummary.paid)}</strong></div><div class="balance-line"><span>Balance due</span><strong>${formatAmount(paymentSummary.balance)}</strong></div></div></section>
       ${notes}<div class="terms">${escapeHtml(window.invoiceSettings?.terms||'')}</div><div class="footer">${escapeHtml(window.invoiceSettings?.footer||'Thank you for choosing Space Crafting Interiors.')}</div></main><script>window.onload=()=>window.print();<\/script></body></html>`);
     invoice.document.close();
 }
@@ -1174,7 +1175,7 @@ function renderOperationsPanels(orders){
     const openOrdersList=document.getElementById('openOrdersList');
     const monthlySalesSnapshot=document.getElementById('monthlySalesSnapshot');
     const overdue=orders.filter(isOverdue).sort((a,b)=>new Date(a.expectedDeliveryDateTime)-new Date(b.expectedDeliveryDateTime)).slice(0,6);
-    if(overdueList) overdueList.innerHTML=overdue.length?overdue.map(o=>`<div class="ops-item overdue"><div><strong>${escapeHtml(o.id)} · ${escapeHtml(o.customer||'')}</strong><small>${escapeHtml(o.postcode||'Ã¢â‚¬â€')} · Due ${escapeHtml(formatOrderDateTime(o.expectedDeliveryDateTime).date)}</small></div><span class="ops-badge">${escapeHtml(normalizeOrderStatus(o.status))}</span></div>`).join(''):'<div class="ops-empty">No overdue orders. Nice.</div>';
+    if(overdueList) overdueList.innerHTML=overdue.length?overdue.map(o=>`<div class="ops-item overdue"><div><strong>${escapeHtml(o.id)} · ${escapeHtml(o.customer||'')}</strong><small>${escapeHtml(o.postcode||'-')} · Due ${escapeHtml(formatOrderDateTime(o.expectedDeliveryDateTime).date)}</small></div><span class="ops-badge">${escapeHtml(normalizeOrderStatus(o.status))}</span></div>`).join(''):'<div class="ops-empty">No overdue orders. Nice.</div>';
     const openOrders=orders.filter(order=>normalizeOrderStatus(order.status)==='Pending').sort((a,b)=>String(b.createdAt||b.bookingDateTime||b.id).localeCompare(String(a.createdAt||a.bookingDateTime||a.id))).slice(0,6);
     if(openOrdersList){
         openOrdersList.innerHTML=openOrders.length?openOrders.map(order=>`<div class="ops-item"><span><strong>${escapeHtml(order.customer||"Customer")} · ${escapeHtml(order.id)}</strong><small>${escapeHtml(order.phone||"No phone number")}</small></span><span class="ops-badge">Pending</span></div>`).join(""):`<div class="ops-empty">No pending orders.</div>`;
@@ -1516,7 +1517,7 @@ function updateDashboardCharts(orders, periodDays = 7){
           const currentOrders=Array.isArray(window._orders)?window._orders:orders;
           const q=(search.value||'').trim().toLowerCase();
           const filtered=currentOrders.filter(o=>!q || [o.id,o.customer,o.phone,o.postcode,o.status].some(v=>String(v||'').toLowerCase().includes(q))).slice(0,100);
-          list.innerHTML=filtered.length?filtered.map(o=>`<div class="quick-edit-row"><div><strong>${escapeHtml(o.id||'Ã¢â‚¬â€')} · ${escapeHtml(o.customer||'Customer')}</strong><small>${escapeHtml(normalizeOrderStatus(o.status))} · ${escapeHtml(o.phone||'No phone')} · ${formatAmount(o.totalAmount??o.total??0)}</small></div><button class="btn quick-open-edit" data-id="${escapeHtml(o.id||'')}"><i class="fa-solid fa-pen"></i> Edit</button></div>`).join(''):`<div class="quick-empty"><i class="fa-solid fa-inbox"></i><br><br>No orders found.</div>`;
+          list.innerHTML=filtered.length?filtered.map(o=>`<div class="quick-edit-row"><div><strong>${escapeHtml(o.id||'-')} · ${escapeHtml(o.customer||'Customer')}</strong><small>${escapeHtml(normalizeOrderStatus(o.status))} · ${escapeHtml(o.phone||'No phone')} · ${formatAmount(o.totalAmount??o.total??0)}</small></div><button class="btn quick-open-edit" data-id="${escapeHtml(o.id||'')}"><i class="fa-solid fa-pen"></i> Edit</button></div>`).join(''):`<div class="quick-empty"><i class="fa-solid fa-inbox"></i><br><br>No orders found.</div>`;
           list.querySelectorAll('.quick-open-edit').forEach(btn=>btn.addEventListener('click',()=>{const order=(window._orders||[]).find(x=>x.id===btn.dataset.id); if(order){closeQuickOrderModal(); openEditOrder(order);}}));
         }
         search.addEventListener('input',render);
@@ -1574,20 +1575,10 @@ function auditDetailsMarkup(details){
 }
 
 function getNotificationReadIds(){
-    try{return JSON.parse(localStorage.getItem(`notification-read:${currentUid()}`)||'[]');}catch{return [];}
+    try{const ids=JSON.parse(localStorage.getItem('notification-read:'+currentUid())||'[]');return Array.isArray(ids)?ids.filter(id=>typeof id==='string'):[];}catch{return []; }
 }
-async function loadOrderActivityEvents(){
-    try{
-        let snapshot;
-        if(isAdmin())snapshot=await getDocs(collection(db,'auditLogs'));
-        else if(userRole()==='manager')snapshot=await getDocs(query(collection(db,'auditLogs'),where('teamId','==',currentUid())));
-        else if(userRole()==='team_leader')snapshot=await getDocs(query(collection(db,'auditLogs'),where('leaderUid','==',currentUid())));
-        else snapshot=await getDocs(query(collection(db,'auditLogs'),where('actorUid','==',currentUid())));
-        const events=[];
-        snapshot.forEach(item=>{const data=item.data()||{};if(['Order edited','Order moved to Recycle Bin'].includes(data.action))events.push({id:item.id,...data});});
-        events.sort((a,b)=>new Date(b.at||0)-new Date(a.at||0));
-        window._orderActivityEvents=events.slice(0,20);
-    }catch(error){window._orderActivityEvents=[];console.warn('Order activity notifications unavailable:',error);}
+function saveNotificationReadIds(ids){
+    try{localStorage.setItem('notification-read:'+currentUid(),JSON.stringify([...new Set(ids)]));return true;}catch(error){console.warn('Unable to save notification read state:',error);return false;}
 }
 function renderNotifications(orders){
     const panel=document.getElementById('notificationPanel');
@@ -1597,35 +1588,44 @@ function renderNotifications(orders){
     const today=new Date();
     const items=[];
     (orders||[]).forEach(order=>{
-        if(prefs.overdue!==false&&isOverdue(order)) items.push({id:`overdue:${order.id}:${order.expectedDeliveryDateTime||''}`,order,icon:'fa-clock',title:'Overdue delivery',detail:`${order.customer||order.id} · Due ${formatOrderDateTime(order.expectedDeliveryDateTime).date}`});
-        if(prefs.today!==false&&order.expectedDeliveryDateTime&&isSameDay(order.expectedDeliveryDateTime,today)&&order.status!=='Cancelled') items.push({id:`today:${order.id}:${order.expectedDeliveryDateTime}`,order,icon:'fa-truck-fast',title:'Delivery scheduled today',detail:`${order.customer||order.id} · ${formatOrderDateTime(order.expectedDeliveryDateTime).time}`});
-        if(prefs.balance!==false&&calculateBalance(order)>0&&order.status!=='Cancelled') items.push({id:`balance:${order.id}:${order.paidAmount||0}`,order,icon:'fa-coins',title:'Balance due',detail:`${order.customer||order.id} · ${formatAmount(calculateBalance(order))} outstanding`});
+        if(prefs.overdue!==false&&isOverdue(order)) items.push({id:'overdue:'+order.id+':'+(order.expectedDeliveryDateTime||''),order,icon:'fa-clock',title:'Overdue delivery',detail:(order.customer||order.id)+' \u00b7 Due '+formatOrderDateTime(order.expectedDeliveryDateTime).date});
+        if(prefs.today!==false&&order.expectedDeliveryDateTime&&isSameDay(order.expectedDeliveryDateTime,today)&&!['Cancelled','Delivered'].includes(normalizeOrderStatus(order.status))) items.push({id:'today:'+order.id+':'+order.expectedDeliveryDateTime,order,icon:'fa-truck-fast',title:'Delivery scheduled today',detail:(order.customer||order.id)+' \u00b7 '+formatOrderDateTime(order.expectedDeliveryDateTime).time});
+        if(prefs.balance!==false&&normalizeOrderStatus(order.status)==='Delivered'&&calculateBalance(order)>0) items.push({id:'balance:'+order.id+':'+(order.paidAmount||0),order,icon:'fa-coins',title:'Balance due',detail:(order.customer||order.id)+' \u00b7 '+formatAmount(calculateBalance(order))+' outstanding'});
     });
-    (window._orderActivityEvents||[]).forEach(event=>{
-        const discarded=event.action==='Order moved to Recycle Bin';
-        items.push({id:`activity:${event.id}`,type:discarded?'discarded':'edited',order:{id:event.orderId,customer:event.details?.customer||''},icon:discarded?'fa-trash-can':'fa-pen-to-square',title:discarded?'Discarded order':'Order edited',detail:`${event.details?.customer||event.orderId||'Order'} · ${event.actorName||'Staff'} · ${formatHistoryDate(event.at)}`,timestamp:event.at});
-    });
-    const priority={discarded:0,edited:1,'fa-clock':2,'fa-truck-fast':3,'fa-coins':4};
-    items.sort((a,b)=>(priority[a.type||a.icon]-priority[b.type||b.icon])||new Date(b.timestamp||b.order.updatedAt||b.order.updated||b.order.expectedDeliveryDateTime||0)-new Date(a.timestamp||a.order.updatedAt||a.order.updated||a.order.expectedDeliveryDateTime||0));
-    const visible=items.slice(0,12);
+    const priority={'fa-clock':0,'fa-truck-fast':1,'fa-coins':2};
+    const timestamp=item=>Date.parse(item.order.expectedDeliveryDateTime||item.order.updatedAt||item.order.updated||'')||0;
+    items.sort((a,b)=>(priority[a.icon]-priority[b.icon])||(timestamp(b)-timestamp(a)));
     const readIds=new Set(getNotificationReadIds());
-    const unread=visible.filter(item=>!readIds.has(item.id));
-    if(badge){badge.hidden=!unread.length;badge.textContent=unread.length>99?'99+':String(unread.length);badge.setAttribute('aria-label',`${unread.length} unread notifications`);}
-    window._notificationItems=visible;
+    const unread=items.filter(item=>!readIds.has(item.id));
+    if(badge){badge.hidden=!unread.length;badge.textContent=unread.length>99?'99+':String(unread.length);badge.setAttribute('aria-label',unread.length+' unread notifications');}
+    const markAllRead=panel.querySelector('#markNotificationsRead');if(markAllRead)markAllRead.disabled=!unread.length;
+    window._notificationItems=unread;
     const header=panel.querySelector('.notification-panel-header');
     panel.innerHTML='';if(header)panel.appendChild(header);
-    if(!visible.length){
-        const empty=document.createElement('div');empty.className='notification-empty';empty.innerHTML='<i class="fa-regular fa-circle-check"></i><strong>YouÃ¢â‚¬â„¢re all caught up</strong><small>No overdue deliveries, deliveries due today, or unpaid balances.</small>';panel.appendChild(empty);
+    if(!unread.length){
+        const empty=document.createElement('div');empty.className='notification-empty';
+        const icon=document.createElement('i');icon.className='fa-regular fa-circle-check';icon.setAttribute('aria-hidden','true');
+        const title=document.createElement('strong');title.textContent='All caught up';
+        const message=document.createElement('small');message.textContent='No new delivery or payment alerts.';
+        empty.append(icon,title,message);panel.appendChild(empty);
     }else{
-        visible.forEach(item=>{
-            const button=document.createElement('button');button.type='button';button.className='notification-item';button.dataset.notificationOrder=item.order?.id||'';button.dataset.unread=String(!readIds.has(item.id));
-            button.innerHTML=`<i class="fa-solid ${item.icon}" aria-hidden="true"></i><span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></span>${!readIds.has(item.id)?'<b class="notification-unread-dot" aria-label="Unread"></b>':''}`;
-            button.addEventListener('click',()=>{window._setNotificationPanelOpen?.(false);if(item.type==='discarded'){document.querySelector('.menu a[data-page="recycle"]')?.click();return;}const order=(window._orders||[]).find(entry=>entry.id===item.order.id);if(order)openEditOrder(order);else document.querySelector('.menu a[data-page="orders"]')?.click();});
+        unread.slice(0,12).forEach(item=>{
+            const button=document.createElement('button');button.type='button';button.className='notification-item';button.dataset.notificationOrder=item.order?.id||'';button.dataset.unread='true';
+            const icon=document.createElement('i');icon.className='fa-solid '+item.icon;icon.setAttribute('aria-hidden','true');
+            const content=document.createElement('span');const title=document.createElement('strong');title.textContent=item.title;const detail=document.createElement('small');detail.textContent=item.detail;content.append(title,detail);
+            const unreadDot=document.createElement('b');unreadDot.className='notification-unread-dot';unreadDot.setAttribute('aria-label','Unread');
+            button.append(icon,content,unreadDot);
+            button.addEventListener('click',()=>{
+                saveNotificationReadIds([...getNotificationReadIds(),item.id]);
+                renderNotifications(window._orders||[]);
+                window._setNotificationPanelOpen?.(false);
+                const order=(window._orders||[]).find(entry=>entry.id===item.order?.id);
+                if(order)openEditOrder(order);else document.querySelector('.menu a[data-page="orders"]')?.click();
+            });
             panel.appendChild(button);
         });
     }
 }
-
 // Professional logout confirmation modal
 function showLogoutModal(){
   let modal=document.getElementById('logoutConfirmModal');
@@ -1757,9 +1757,8 @@ function setupAdminControls(){
         if(!panel) return; renderNotifications(window._orders||[]); setNotificationPanelOpen(panel.hidden);
     });
     document.getElementById('markNotificationsRead')?.addEventListener('click',()=>{
-        const read=getNotificationReadIds();
-        const all=new Set([...read,...(window._notificationItems||[]).map(item=>item.id)]);
-        localStorage.setItem(`notification-read:${currentUid()}`,JSON.stringify([...all]));
+        const all=new Set([...getNotificationReadIds(),...(window._notificationItems||[]).map(item=>item.id)]);
+        saveNotificationReadIds(all);
         renderNotifications(window._orders||[]);
         setNotificationPanelOpen(false);
     });
@@ -1905,9 +1904,14 @@ function renderSalesPage(orders){
         const count=document.getElementById('salesOrderCount'); if(count) count.textContent=items.length;
         const delivered=document.getElementById('salesDeliveredCount'); if(delivered) delivered.textContent=items.filter(o=>o.status==='Delivered').length;
         const cancelled=document.getElementById('salesCancelledCount'); if(cancelled) cancelled.textContent=items.filter(o=>o.status==='Cancelled').length;
-        if(!items.length){ body.innerHTML='<tr><td colspan="19" class="sales-empty"><i class="fa-solid fa-file-circle-xmark" style="font-size:24px;display:block;margin-bottom:8px"></i>No sales/orders in this month.</td></tr>'; return; }
+        const totalSales=items.reduce((sum,order)=>sum+(Number(order.totalAmount)||0),0);
+        const totalPaid=items.reduce((sum,order)=>sum+getPaymentSummary(order).paid,0);
+        const totalDue=items.reduce((sum,order)=>sum+calculateBalance(order),0);
+        const revenueEl=document.getElementById('salesRevenueTotal');if(revenueEl)revenueEl.textContent=formatAmount(totalSales);
+        const paidEl=document.getElementById('salesPaidTotal');if(paidEl)paidEl.textContent=formatAmount(totalPaid);
+        const dueEl=document.getElementById('salesBalanceTotal');if(dueEl)dueEl.textContent=formatAmount(totalDue);
+        if(!items.length){ body.innerHTML='<tr><td colspan="17" class="sales-empty"><i class="fa-solid fa-file-circle-xmark" style="font-size:24px;display:block;margin-bottom:8px"></i>No sales/orders in this month.</td></tr>'; return; }
         body.innerHTML=items.map((order,index)=>{
-            const products=order.productDetails||((Array.isArray(order.products)&&order.products.length)?order.products.map(item=>`${item.name||item.sku||'Product'}${item.quantity?` x ${item.quantity}`:''}`).join(', '):'Not provided');
             return `<tr>
               <td class="sales-number-cell">${index+1}</td>
               <td><strong class="sales-id">${escapeHtml(order.id||'')}</strong></td>
@@ -1915,8 +1919,6 @@ function renderSalesPage(orders){
               <td>${escapeHtml(order.phone||'Not provided')}</td>
               <td class="sales-wrap-cell">${escapeHtml(order.address||'Not provided')}</td>
               <td>${escapeHtml(order.floorNumber||'—')}</td>
-              <td>${escapeHtml(order.postcode||'—')}</td>
-              <td class="sales-wrap-cell sales-products-cell">${escapeHtml(products)}</td>
               <td>${escapeHtml(salesDisplayDate(order.bookingDateTime||order.createdAt||order.updated))}</td>
               <td>${escapeHtml(salesDisplayDate(order.expectedDeliveryDateTime))}</td>
               <td>${escapeHtml(order.managerName||'—')}</td>
@@ -1925,7 +1927,7 @@ function renderSalesPage(orders){
               <td><span class="sales-status ${salesStatusClass(order.status)}">${escapeHtml(normalizeOrderStatus(order.status))}</span></td>
               <td class="sales-money-cell">${formatAmount(order.totalAmount)}</td>
               <td>${escapeHtml(order.paymentMethod||'Not provided')}</td>
-              <td class="sales-money-cell">${formatAmount(order.paidAmount||0)}</td>
+              <td class="sales-money-cell">${formatAmount(getPaymentSummary(order).paid)}</td>
               <td class="sales-money-cell ${calculateBalance(order)>0?'balance-due':'balance-paid'}">${formatAmount(calculateBalance(order))}</td>
               <td class="sales-wrap-cell">${order.status==='Cancelled'?escapeHtml(getCancellationReason(order)||'Not provided'):'—'}</td>
             </tr>`;
@@ -1934,51 +1936,54 @@ function renderSalesPage(orders){
     if(!select.dataset.bound){ select.dataset.bound='true'; select.addEventListener('change',draw); }
     const currentDownload=document.getElementById('downloadCurrentSalesBtn');
     if(currentDownload && !currentDownload.dataset.bound){ currentDownload.dataset.bound='true'; currentDownload.addEventListener('click',()=>downloadSalesWorkbook(window._orders||[], document.getElementById('salesMonthSelect')?.value, false)); }
+    const currentPdf=document.getElementById('downloadCurrentSalesPdfBtn');
+    if(currentPdf&&!currentPdf.dataset.bound){currentPdf.dataset.bound='true';currentPdf.addEventListener('click',()=>printSalesPdf(window._orders||[],document.getElementById('salesMonthSelect')?.value,false));}
     const allDownload=document.getElementById('downloadAllSalesBtn');
     if(allDownload && !allDownload.dataset.bound){ allDownload.dataset.bound='true'; allDownload.addEventListener('click',()=>downloadSalesWorkbook(window._orders||[], null, true)); }
+    const allPdf=document.getElementById('downloadAllSalesPdfBtn');
+    if(allPdf&&!allPdf.dataset.bound){allPdf.dataset.bound='true';allPdf.addEventListener('click',()=>printSalesPdf(window._orders||[],null,true));}
     draw();
 }
 function salesWorkbookRows(items){
     return items.map((order,index)=>[
-        index+1,order.id||'',order.customer||'',order.phone||'',order.address||'',order.floorNumber||'',order.postcode||'',
-        order.productDetails||((Array.isArray(order.products)?order.products:[]).map(item=>`${item.name||item.sku||'Product'}${item.quantity?` x ${item.quantity}`:''}`).join(', ')),
+        index+1,order.id||'',order.customer||'',order.phone||'',order.address||'',order.floorNumber||'',
         salesDisplayDate(order.bookingDateTime||order.createdAt||order.updated),salesDisplayDate(order.expectedDeliveryDateTime),
         order.managerName||'',order.teamLeaderName||order.leaderName||'',order.memberName||order.assignedToName||'',normalizeOrderStatus(order.status),
         Number(order.totalAmount)||0,order.paymentMethod||'',
-        Number(order.paidAmount)||0,calculateBalance(order),order.status==='Cancelled'?getCancellationReason(order):''
+        getPaymentSummary(order).paid,calculateBalance(order),order.status==='Cancelled'?getCancellationReason(order):''
     ]);
 }
 function styleSalesSheet(ws, rowCount){
-    ws['!cols']=[{wch:6},{wch:22},{wch:24},{wch:17},{wch:34},{wch:10},{wch:13},{wch:42},{wch:18},{wch:18},{wch:22},{wch:22},{wch:22},{wch:15},{wch:15},{wch:22},{wch:15},{wch:17},{wch:34}];
+    ws['!cols']=[{wch:6},{wch:22},{wch:24},{wch:17},{wch:34},{wch:10},{wch:18},{wch:18},{wch:22},{wch:22},{wch:22},{wch:15},{wch:15},{wch:22},{wch:15},{wch:17},{wch:34}];
     ws['!freeze']={xSplit:0,ySplit:3};
-    if(rowCount>3) ws['!autofilter']={ref:`A3:S${rowCount}`};
+    if(rowCount>3) ws['!autofilter']={ref:`A3:Q${rowCount}`};
     const range=XLSX.utils.decode_range(ws['!ref']);
-    for(let c=0;c<=18;c++){
+    for(let c=0;c<=16;c++){
         const cell=ws[XLSX.utils.encode_cell({r:0,c})];
-        if(cell) cell.s={font:{bold:true,color:'FFFFFF',sz:12},fill:{fgColor:{rgb:'2563EB'}},alignment:{vertical:'center'}};
+        if(cell) cell.s={font:{bold:true,color:'172235',sz:12},fill:{fgColor:{rgb:'D6B875'}},alignment:{vertical:'center'}};
         const header=ws[XLSX.utils.encode_cell({r:2,c})];
         if(header) header.s={font:{bold:true,color:'FFFFFF',sz:11},fill:{fgColor:{rgb:'0F172A'}},alignment:{vertical:'center'}};
     }
     for(let r=3;r<=range.e.r;r++){
-        const statusCell=ws[`N${r}`];
+        const statusCell=ws[`L${r}`];
         if(statusCell){
             let fill='3B82F6'; const color='FFFFFF';
             if(statusCell.v==='Delivered')fill='059669'; else if(statusCell.v==='Cancelled')fill='DC2626'; else if(statusCell.v==='Pending')fill='D97706';
             statusCell.s={font:{bold:true,color},fill:{fgColor:{rgb:fill}},alignment:{horizontal:'center'}};
         }
-        for(let c=0;c<=18;c++){
+        for(let c=0;c<=16;c++){
             const cell=ws[XLSX.utils.encode_cell({r,c})];
-            if(cell && !cell.s) cell.s={alignment:{vertical:'center',wrapText:true}};
+            if(cell && !cell.s) cell.s={fill:{fgColor:{rgb:r%2===0?'F4F6F9':'FFFFFF'}},alignment:{vertical:'center',wrapText:true}};
         }
     }
     ws['!rows']=[{hpt:28},{hpt:6},{hpt:22}];
 }
 function buildSalesSheet(items,label){
-    const rows=[['SPACE CRAFTING INTERIORS - SALES SHEET'],[label],['#','Order ID','Customer Name','Phone','Address','Floor','Postcode','Product Details','Booking Date','Delivery Date','Manager','Team Leader','Member','Status',`Total (${businessCurrencySymbol()})`,'Payment Method',`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`,'Cancellation'],...salesWorkbookRows(items)];
+    const rows=[['SPACE CRAFTING INTERIORS - SALES SHEET'],[label],['#','Order ID','Customer Name','Phone','Address','Floor','Booking Date','Delivery Date','Manager','Team Leader','Member','Status',`Total (${businessCurrencySymbol()})`,'Payment Method',`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`,'Cancellation'],...salesWorkbookRows(items)];
     const ws=XLSX.utils.aoa_to_sheet(rows);
-    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:18}},{s:{r:1,c:0},e:{r:1,c:18}}];
-    ws['A1'].s={font:{bold:true,color:'FFFFFF',sz:16},fill:{fgColor:{rgb:'1D4ED8'}},alignment:{vertical:'center'}};
-    ws['A2'].s={font:{bold:true,color:'1E293B',sz:11},fill:{fgColor:{rgb:'DBEAFE'}},alignment:{vertical:'center'}};
+    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:16}},{s:{r:1,c:0},e:{r:1,c:16}}];
+    ws['A1'].s={font:{bold:true,color:'172235',sz:16},fill:{fgColor:{rgb:'D6B875'}},alignment:{vertical:'center'}};
+    ws['A2'].s={font:{bold:true,color:'172235',sz:11},fill:{fgColor:{rgb:'F4F6F9'}},alignment:{vertical:'center'}};
     styleSalesSheet(ws, rows.length);
     return ws;
 }
@@ -1989,9 +1994,9 @@ function downloadSalesWorkbook(orders, selectedKey, allMonths){
     const keys=Object.keys(groups).sort((a,b)=>b.localeCompare(a));
     if(!keys.length){ showAdminToast('There are no orders to export yet.','error'); return; }
     try{if(allMonths){
-        const summaryRows=[['SPACE CRAFTING INTERIORS Ã¢â‚¬â€ SALES SUMMARY'],['Generated',formatDateTimeValue(new Date(),{hour:'numeric',minute:'2-digit',hour12:true})],['Month','Orders','Delivered','Cancelled',`Revenue (${businessCurrencySymbol()})`,`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`]];
-        keys.forEach(key=>{const items=groups[key];summaryRows.push([salesMonthLabel(key),items.length,items.filter(o=>o.status==='Delivered').length,items.filter(o=>o.status==='Cancelled').length,items.reduce((s,o)=>s+(Number(o.totalAmount)||0),0),items.reduce((s,o)=>s+(Number(o.paidAmount)||0),0),items.reduce((s,o)=>s+calculateBalance(o),0)]);});
-        const summary=XLSX.utils.aoa_to_sheet(summaryRows); summary['!cols']=[{wch:24},{wch:12},{wch:14},{wch:14},{wch:15},{wch:15},{wch:18}]; summary['!freeze']={xSplit:0,ySplit:3}; summary['A1'].s={font:{bold:true,color:'FFFFFF',sz:16},fill:{fgColor:{rgb:'1D4ED8'}}}; summary['A3'].s={font:{bold:true,color:'FFFFFF'},fill:{fgColor:{rgb:'0F172A'}}}; XLSX.utils.book_append_sheet(wb,summary,'Sales Summary');
+        const summaryRows=[['SPACE CRAFTING INTERIORS - SALES SUMMARY'],['Generated',formatDateTimeValue(new Date(),{hour:'numeric',minute:'2-digit',hour12:true})],['Month','Orders','Delivered','Cancelled',`Revenue (${businessCurrencySymbol()})`,`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`]];
+        keys.forEach(key=>{const items=groups[key];summaryRows.push([salesMonthLabel(key),items.length,items.filter(o=>o.status==='Delivered').length,items.filter(o=>o.status==='Cancelled').length,items.reduce((s,o)=>s+(Number(o.totalAmount)||0),0),items.reduce((s,o)=>s+getPaymentSummary(o).paid,0),items.reduce((s,o)=>s+calculateBalance(o),0)]);});
+        const summary=XLSX.utils.aoa_to_sheet(summaryRows); summary['!cols']=[{wch:24},{wch:12},{wch:14},{wch:14},{wch:15},{wch:15},{wch:18}]; summary['!freeze']={xSplit:0,ySplit:3}; summary['A1'].s={font:{bold:true,color:'172235',sz:16},fill:{fgColor:{rgb:'D6B875'}}}; summary['A3'].s={font:{bold:true,color:'FFFFFF'},fill:{fgColor:{rgb:'172235'}}}; XLSX.utils.book_append_sheet(wb,summary,'Sales Summary');
         keys.forEach(key=>XLSX.utils.book_append_sheet(wb,buildSalesSheet(groups[key],salesMonthLabel(key)),safeSheetName(salesMonthLabel(key))));
         XLSX.writeFile(wb,`Space-Crafting-Interiors-Sales-${new Date().getFullYear()}.xlsx`);
     } else {
@@ -1999,6 +2004,43 @@ function downloadSalesWorkbook(orders, selectedKey, allMonths){
     }
     showAdminToast('Sales workbook downloaded successfully.','success');
     }catch(error){console.error('Sales workbook export failed:',error);showAdminToast(error.message||'Sales workbook could not be exported.','error');}
+}
+function printSalesPdf(orders,selectedKey,allMonths){
+    const groups=getSalesGroups(orders);
+    const keys=Object.keys(groups).sort((a,b)=>b.localeCompare(a));
+    if(!keys.length){showAdminToast('There are no sales to save yet.','error');return;}
+    const selectedKeys=allMonths?keys:[selectedKey||keys[0]];
+    const months=selectedKeys.filter(key=>groups[key]?.length);
+    if(!months.length){showAdminToast('There are no orders in this month.','error');return;}
+    const printWindow=window.open('','_blank','width=1200,height=850');
+    if(!printWindow){showAdminToast('Allow pop-ups to create the Sales Sheet PDF.','error');return;}
+    const headers=['#','Order ID','Customer','Phone','Address','Floor','Booked','Delivery','Manager','Team Leader','Member','Status',`Total (${businessCurrencySymbol()})`,'Payment','Paid',`Due (${businessCurrencySymbol()})`,'Cancellation'];
+    const sections=months.map((key,monthIndex)=>{
+        const items=groups[key];
+        const summary={
+            total:items.reduce((sum,order)=>sum+(Number(order.totalAmount)||0),0),
+            paid:items.reduce((sum,order)=>sum+getPaymentSummary(order).paid,0),
+            due:items.reduce((sum,order)=>sum+calculateBalance(order),0),
+            delivered:items.filter(order=>normalizeOrderStatus(order.status)==='Delivered').length
+        };
+        const rows=salesWorkbookRows(items).map(row=>`<tr>${row.map((value,index)=>{
+            const display=[12,14,15].includes(index)?formatAmount(value):value;
+            const statusClass=index===11?` class="status ${salesStatusClass(value)}"`:'';
+            return `<td${statusClass}>${escapeHtml(display??'')}</td>`;
+        }).join('')}</tr>`).join('');
+        return `<section class="month-sheet ${monthIndex?'page-break':''}">
+          <header class="report-header"><div><div class="eyebrow">Space Crafting Interiors · Sales Report</div><h1>${escapeHtml(salesMonthLabel(key))}</h1><p>${allMonths?'All orders in this booking month':'Monthly order and payment summary'}</p></div><div class="report-meta"><strong>${items.length} orders</strong><span>Generated ${escapeHtml(formatDateTimeValue(new Date(),{day:'2-digit',month:'short',year:'numeric'}))}</span></div></header>
+          <div class="summary-grid"><div><span>Total sales</span><strong>${formatAmount(summary.total)}</strong></div><div><span>Paid</span><strong>${formatAmount(summary.paid)}</strong></div><div><span>Balance due</span><strong>${formatAmount(summary.due)}</strong></div><div><span>Delivered</span><strong>${summary.delivered}</strong></div></div>
+          <table><thead><tr>${headers.map(label=>`<th>${escapeHtml(label)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="12">Month total</td><td>${formatAmount(summary.total)}</td><td></td><td>${formatAmount(summary.paid)}</td><td>${formatAmount(summary.due)}</td><td></td></tr></tfoot></table>
+          <footer>Confidential business report · Space Crafting Interiors</footer>
+        </section>`;
+    }).join('');
+    printWindow.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Space Crafting Interiors Sales ${allMonths?'All Months':escapeHtml(salesMonthLabel(months[0]))}</title><style>
+      *{box-sizing:border-box}body{margin:0;padding:16px;background:#eef2f6;color:#172235;font:10px/1.4 Inter,Arial,sans-serif}.month-sheet{max-width:1600px;margin:0 auto 24px;padding:22px;background:#fff;border:1px solid #dce3ed;border-radius:12px;box-shadow:0 10px 30px rgba(17,34,53,.08)}.report-header{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding-bottom:16px;border-bottom:2px solid #d6b875}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:9px;font-weight:800;color:#9a7834}.report-header h1{margin:4px 0;font-size:22px;line-height:1.2;color:#172235}.report-header p,.report-meta span{margin:0;color:#64748b}.report-meta{text-align:right}.report-meta strong,.report-meta span{display:block}.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0}.summary-grid>div{padding:9px 11px;border:1px solid #e1e7ef;border-radius:8px;background:#f8fafc}.summary-grid span,.summary-grid strong{display:block}.summary-grid span{color:#66758a;font-size:8px;text-transform:uppercase;letter-spacing:.07em;font-weight:700}.summary-grid strong{margin-top:3px;font-size:14px;color:#172235;font-variant-numeric:tabular-nums}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th{background:#172235;color:#fff;text-align:left;font-size:7px;text-transform:uppercase;letter-spacing:.03em}th,td{padding:5px 4px;border:1px solid #dfe5ec;vertical-align:top;overflow-wrap:anywhere}tbody tr:nth-child(even){background:#f8fafc}td:nth-child(1){text-align:center}td:nth-child(14){font-weight:700}.status{color:#365b92}.status.delivered{color:#14775d}.status.cancelled{color:#b83e4b}.status.active{color:#9a7023}tfoot{display:table-footer-group}tfoot td{background:#f0f3f7;font-weight:800}footer{margin-top:14px;padding-top:8px;border-top:1px solid #e1e7ef;color:#738197;font-size:8px;text-align:right}.page-break{break-before:page;page-break-before:always}@page{size:A3 landscape;margin:8mm}@media print{body{padding:0;background:#fff}.month-sheet{max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;break-inside:auto;page-break-inside:auto}tr{break-inside:avoid;page-break-inside:avoid}thead{display:table-header-group}tfoot{display:table-footer-group}footer{position:static}}
+      @media(max-width:700px){body{padding:8px}.month-sheet{padding:12px}.report-header{gap:8px}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      </style></head><body>${sections}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250));<\/script></body></html>`);
+    printWindow.document.close();
+    showAdminToast('Sales Sheet print dialog opened. Select Save as PDF to create the PDF file.','success');
 }
 function safeSheetName(name){ return String(name).replace(/[\\/?*\[\]:]/g,'').slice(0,31) || 'Sales'; }
 function safeFileName(name){ return String(name).replace(/[^a-z0-9_-]+/gi,'-').replace(/^-|-$/g,'') || 'Month'; }
@@ -2013,7 +2055,8 @@ function renderInvoicesPage(orders){
         }
         tbody.innerHTML = items.map(order => {
             const booking = formatOrderDateTime(order.bookingDateTime || order.createdAt || order.updated);
-            return `<tr><td>${escapeHtml(order.id)}</td><td>${escapeHtml(order.customer || 'Ã¢â‚¬â€')}</td><td>${escapeHtml(booking.full)}</td><td>${formatAmount(order.totalAmount)}</td><td>${escapeHtml(order.paymentMethod || 'Ã¢â‚¬â€')}<div class="payment-badge ${String(order.paymentStatus||'Unpaid').toLowerCase().replace(/\s+/g,'-')}">${escapeHtml(order.paymentStatus||'Unpaid')}</div></td><td><span class="badge ${order.status === 'Delivered' ? 'delivered' : order.status === 'Rescheduled' ? 'rescheduled' : order.status === 'Cancelled' ? 'cancelled' : normalizeOrderStatus(order.status) === 'Pending' ? 'pending' : 'processing'}">${escapeHtml(normalizeOrderStatus(order.status))}</span></td><td class="${calculateBalance(order)>0?'balance-due':'balance-paid'}">${formatAmount(calculateBalance(order))}</td><td><button class="invoicePagePrintBtn action-btn invoice-btn" data-id="${escapeHtml(order.id)}"><i class="fa-solid fa-file-invoice"></i> Print Invoice</button></td></tr>`;
+            const payment = getPaymentSummary(order);
+            return `<tr><td>${escapeHtml(order.id)}</td><td>${escapeHtml(order.customer || '-')}</td><td>${escapeHtml(booking.full)}</td><td>${formatAmount(payment.total)}</td><td>${escapeHtml(order.paymentMethod || '-')}<div class="payment-badge ${payment.status.toLowerCase().replace(/\s+/g,'-')}">${escapeHtml(payment.status)}</div></td><td><span class="badge ${order.status === 'Delivered' ? 'delivered' : order.status === 'Rescheduled' ? 'rescheduled' : order.status === 'Cancelled' ? 'cancelled' : normalizeOrderStatus(order.status) === 'Pending' ? 'pending' : 'processing'}">${escapeHtml(normalizeOrderStatus(order.status))}</span></td><td class="${calculateBalance(order)>0?'balance-due':'balance-paid'}">${formatAmount(calculateBalance(order))}</td><td><button class="invoicePagePrintBtn action-btn invoice-btn" data-id="${escapeHtml(order.id)}"><i class="fa-solid fa-file-invoice"></i> Print / Save PDF</button></td></tr>`;
         }).join('');
         tbody.querySelectorAll('.invoicePagePrintBtn').forEach(button => button.addEventListener('click', () => printInvoice((window._orders || []).find(order => order.id === button.dataset.id))));
     };
@@ -2055,11 +2098,11 @@ function renderDeliveryCalendar(orders){
 }
 function renderReportsPage(orders){
     const grid=document.getElementById('reportSummaryGrid'); const list=document.getElementById('reportAttentionList'); if(!grid||!list) return;
-    const revenue=orders.reduce((s,o)=>s+(Number(o.totalAmount)||0),0), paid=orders.reduce((s,o)=>s+(Number(o.paidAmount)||0),0), balance=orders.reduce((s,o)=>s+calculateBalance(o),0); const delivered=orders.filter(o=>o.status==='Delivered').length; const overdue=orders.filter(isOverdue).length; const cancelled=orders.filter(o=>o.status==='Cancelled').length; const onTime=orders.filter(o=>o.status==='Delivered').length ? Math.round(delivered/Math.max(1,delivered+overdue)*100) : 0;
-    grid.innerHTML=`<div class="report-stat"><span>Total Sales</span><strong>${formatAmount(revenue)}</strong><small>${orders.length} total orders</small></div><div class="report-stat"><span>Collected</span><strong>${formatAmount(paid)}</strong><small>Paid to date</small></div><div class="report-stat"><span>Balance Due</span><strong>${formatAmount(balance)}</strong><small>Outstanding customer balance</small></div><div class="report-stat"><span>Delivery Health</span><strong>${onTime}%</strong><small>${delivered} delivered · ${overdue} overdue</small></div><div class="report-stat"><span>Cancelled</span><strong>${cancelled}</strong><small>${orders.length?Math.round(cancelled/orders.length*100):0}% of orders</small></div><div class="report-stat"><span>Average Order</span><strong>${formatAmount(orders.length?revenue/orders.length:0)}</strong><small>Average order value</small></div><div class="report-stat"><span>Unpaid</span><strong>${orders.filter(o=>(o.paymentStatus||'Unpaid')==='Unpaid').length}</strong><small>Payment follow-up</small></div><div class="report-stat"><span>Out for Delivery</span><strong>${orders.filter(o=>o.status==='Out for Delivery').length}</strong><small>Currently on the road</small></div>`;
+    const revenue=orders.reduce((s,o)=>s+(Number(o.totalAmount)||0),0), paid=orders.reduce((s,o)=>s+getPaymentSummary(o).paid,0), balance=orders.reduce((s,o)=>s+calculateBalance(o),0); const delivered=orders.filter(o=>o.status==='Delivered').length; const overdue=orders.filter(isOverdue).length; const cancelled=orders.filter(o=>o.status==='Cancelled').length; const onTime=orders.filter(o=>o.status==='Delivered').length ? Math.round(delivered/Math.max(1,delivered+overdue)*100) : 0;
+    grid.innerHTML=`<div class="report-stat"><span>Total Sales</span><strong>${formatAmount(revenue)}</strong><small>${orders.length} total orders</small></div><div class="report-stat"><span>Collected</span><strong>${formatAmount(paid)}</strong><small>Paid to date</small></div><div class="report-stat"><span>Balance Due</span><strong>${formatAmount(balance)}</strong><small>Outstanding customer balance</small></div><div class="report-stat"><span>Delivery Health</span><strong>${onTime}%</strong><small>${delivered} delivered · ${overdue} overdue</small></div><div class="report-stat"><span>Cancelled</span><strong>${cancelled}</strong><small>${orders.length?Math.round(cancelled/orders.length*100):0}% of orders</small></div><div class="report-stat"><span>Average Order</span><strong>${formatAmount(orders.length?revenue/orders.length:0)}</strong><small>Average order value</small></div><div class="report-stat"><span>Unpaid</span><strong>${orders.filter(o=>(getPaymentSummary(o).status)==='Unpaid').length}</strong><small>Payment follow-up</small></div><div class="report-stat"><span>Out for Delivery</span><strong>${orders.filter(o=>o.status==='Out for Delivery').length}</strong><small>Currently on the road</small></div>`;
     const attention=orders.filter(o=>isOverdue(o)||o.status==='Cancelled'||calculateBalance(o)>0).sort((a,b)=>Number(isOverdue(b))-Number(isOverdue(a))).slice(0,12);
     list.innerHTML=attention.length?attention.map(o=>`<div class="ops-item ${isOverdue(o)?'overdue':''}"><div><strong>${escapeHtml(o.id)} · ${escapeHtml(o.customer||'')}</strong><small>${isOverdue(o)?'Overdue delivery':o.status==='Cancelled'?'Cancelled order':`Balance due ${formatAmount(calculateBalance(o))}`}</small></div><span class="ops-badge">${escapeHtml(normalizeOrderStatus(o.status))}</span></div>`).join(''):'<div class="ops-empty">No attention items right now.</div>';
-    const exportBtn=document.getElementById('exportReportBtn'); if(exportBtn&&!exportBtn.dataset.bound){exportBtn.dataset.bound='true';exportBtn.addEventListener('click',()=>{const rows=[['Order ID','Customer','Postcode','Booking Date','Delivery Date','Status','Payment Status','Total','Paid','Balance','Overdue','Cancellation Reason']];orders.forEach(o=>rows.push([o.id,o.customer||'',o.postcode||'',salesDisplayDate(o.bookingDateTime||o.createdAt||o.updated),salesDisplayDate(o.expectedDeliveryDateTime),normalizeOrderStatus(o.status),o.paymentStatus||'Unpaid',o.totalAmount||0,o.paidAmount||0,calculateBalance(o),isOverdue(o)?'Yes':'No',getCancellationReason(o)]));const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download=`space-crafting-interiors-report-${new Date().toISOString().slice(0,10)}.csv`;a.click();URL.revokeObjectURL(a.href);});}
+    const exportBtn=document.getElementById('exportReportBtn'); if(exportBtn&&!exportBtn.dataset.bound){exportBtn.dataset.bound='true';exportBtn.addEventListener('click',()=>{const rows=[['Order ID','Customer','Postcode','Booking Date','Delivery Date','Status','Payment Status','Total','Paid','Balance','Overdue','Cancellation Reason']];orders.forEach(o=>rows.push([o.id,o.customer||'',o.postcode||'',salesDisplayDate(o.bookingDateTime||o.createdAt||o.updated),salesDisplayDate(o.expectedDeliveryDateTime),normalizeOrderStatus(o.status),getPaymentSummary(o).status,o.totalAmount||0,getPaymentSummary(o).paid,calculateBalance(o),isOverdue(o)?'Yes':'No',getCancellationReason(o)]));const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download=`space-crafting-interiors-report-${new Date().toISOString().slice(0,10)}.csv`;a.click();URL.revokeObjectURL(a.href);});}
 }
 
 function renderCustomersPage_legacy(){
@@ -2235,7 +2278,7 @@ function renderTeamPage(){
         users.sort((a,b)=>String(a.name||a.email).localeCompare(String(b.name||b.email)));
         body.innerHTML=users.length?users.map(user=>{
             const role=user.role==='admin'?'Administrator':user.role==='manager'&&Number(user.hierarchyVersion||0)>=2?'Manager':(user.role==='team_leader'||user.role==='manager')?'Team Leader':'Member';
-            return `<tr><td><strong>${escapeHtml(user.name||role)}</strong><small>${escapeHtml(user.email||'')}</small><small>Manager: ${escapeHtml(staffByUid.get(user.managerUid||user.teamId)?.name||'â€”')} · Leader: ${escapeHtml(staffByUid.get(user.leaderUid)?.name||'â€”')}</small></td><td><span class="team-role">${role}</span></td><td><span class="team-status ${user.active===false?'off':'on'}">${user.active===false?'Inactive':'Active'}</span></td><td>${escapeHtml(user.createdAt?formatDateValue(user.createdAt):'Ã¢â‚¬â€')}</td><td class="team-actions"><button type="button" title="Edit name" data-edit-user="${escapeHtml(user.uid)}"><i class="fa-solid fa-pen"></i></button><button type="button" title="Send password reset" data-reset-user="${escapeHtml(user.email||'')}"><i class="fa-solid fa-key"></i></button><button type="button" title="${user.active===false?'Activate':'Deactivate'} account" data-toggle-user="${escapeHtml(user.uid)}" data-active="${user.active===false?'false':'true'}"><i class="fa-solid fa-${user.active===false?'user-check':'user-slash'}"></i></button><button type="button" title="Remove account" data-delete-user="${escapeHtml(user.uid)}"><i class="fa-solid fa-trash"></i></button></td></tr>`;
+            return `<tr><td><strong>${escapeHtml(user.name||role)}</strong><small>${escapeHtml(user.email||'')}</small><small>Manager: ${escapeHtml(staffByUid.get(user.managerUid||user.teamId)?.name||'-')} · Leader: ${escapeHtml(staffByUid.get(user.leaderUid)?.name||'-')}</small></td><td><span class="team-role">${role}</span></td><td><span class="team-status ${user.active===false?'off':'on'}">${user.active===false?'Inactive':'Active'}</span></td><td>${escapeHtml(user.createdAt?formatDateValue(user.createdAt):'-')}</td><td class="team-actions"><button type="button" title="Edit name" data-edit-user="${escapeHtml(user.uid)}"><i class="fa-solid fa-pen"></i></button><button type="button" title="Send password reset" data-reset-user="${escapeHtml(user.email||'')}"><i class="fa-solid fa-key"></i></button><button type="button" title="${user.active===false?'Activate':'Deactivate'} account" data-toggle-user="${escapeHtml(user.uid)}" data-active="${user.active===false?'false':'true'}"><i class="fa-solid fa-${user.active===false?'user-check':'user-slash'}"></i></button><button type="button" title="Remove account" data-delete-user="${escapeHtml(user.uid)}"><i class="fa-solid fa-trash"></i></button></td></tr>`;
         }).join(''):'<tr><td colspan="5" class="team-empty">No accounts found. Create the first one above.</td></tr>';
         body.querySelectorAll('.team-actions').forEach(cell=>{const target=users.find(item=>item.uid===cell.querySelector('[data-edit-user]')?.dataset.editUser);if(!canManageStaffAccount(target))cell.innerHTML='<span class="team-readonly">View only</span>';});
 
@@ -2339,7 +2382,7 @@ async function renderCustomersPage(){
         const visible=customers.filter(customer=>!search||[customer.name,customer.phone,customer.email].some(value=>String(value||'').toLowerCase().includes(search)));
         body.innerHTML=visible.length?visible.map(customer=>{
             const count=(window._orders||[]).filter(order=>String(order.phone||'').replace(/\D/g,'')===String(customer.phone||'').replace(/\D/g,'')).length;
-            return `<tr><td><strong>${escapeHtml(customer.name||'Ã¢â‚¬â€')}</strong><small>${escapeHtml(customer.address||'')}</small></td><td>${escapeHtml(customer.phone||'Ã¢â‚¬â€')}</td><td>${escapeHtml(customer.email||'Ã¢â‚¬â€')}</td><td>${count}</td><td class="team-actions"><button type="button" title="Edit customer" data-customer-edit="${escapeHtml(customer.id)}"><i class="fa-solid fa-pen"></i></button><button type="button" title="Delete customer" data-customer-delete="${escapeHtml(customer.id)}"><i class="fa-solid fa-trash"></i></button></td></tr>`;
+            return `<tr><td><strong>${escapeHtml(customer.name||'-')}</strong><small>${escapeHtml(customer.address||'')}</small></td><td>${escapeHtml(customer.phone||'-')}</td><td>${escapeHtml(customer.email||'-')}</td><td>${count}</td><td class="team-actions"><button type="button" title="Edit customer" data-customer-edit="${escapeHtml(customer.id)}"><i class="fa-solid fa-pen"></i></button><button type="button" title="Delete customer" data-customer-delete="${escapeHtml(customer.id)}"><i class="fa-solid fa-trash"></i></button></td></tr>`;
         }).join(''):'<tr><td colspan="5" class="team-empty">No customer records found.</td></tr>';
         if(!isAdmin())body.querySelectorAll('.team-actions').forEach(cell=>cell.textContent='Administrator only');
         if(isAdmin())body.querySelectorAll('[data-customer-edit]').forEach(button=>button.addEventListener('click',()=>{
@@ -2413,7 +2456,7 @@ async function renderProductsPage(){
   const draw=()=>{
     const q=(document.getElementById('productSearch')?.value||'').trim().toLowerCase();
     const items=products.filter(p=>!q||[p.sku,p.name,p.category].some(v=>String(v||'').toLowerCase().includes(q)));
-    body.innerHTML=items.length?items.map(p=>{const low=Number(p.stock||0)<=Number(p.lowStock||0);return `<tr><td>${p.imageUrl?`<img src="${escapeHtml(p.imageUrl)}" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">`:'<span style="color:var(--muted)">Ã¢â‚¬â€</span>'}</td><td><strong>${escapeHtml(p.sku||'Ã¢â‚¬â€')}</strong></td><td>${escapeHtml(p.name||'Ã¢â‚¬â€')}</td><td>${escapeHtml(p.category||'Ã¢â‚¬â€')}</td><td>${formatAmount(p.costPrice)}</td><td>${formatAmount(p.sellingPrice)}</td><td><strong>${Number(p.stock||0)}</strong></td><td><span class="team-status ${low?'off':'on'}">${low?'Low stock':'In stock'}</span></td><td><div class="team-actions"><button type="button" data-product-edit="${escapeHtml(p.id)}" title="Edit"><i class="fa-solid fa-pen"></i></button><button type="button" data-product-delete="${escapeHtml(p.id)}" title="Delete"><i class="fa-solid fa-trash"></i></button></div></td></tr>`}).join(''):'<tr><td colspan="9" class="team-empty">No products found.</td></tr>';
+    body.innerHTML=items.length?items.map(p=>{const low=Number(p.stock||0)<=Number(p.lowStock||0);return `<tr><td>${p.imageUrl?`<img src="${escapeHtml(p.imageUrl)}" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">`:'<span style="color:var(--muted)">-</span>'}</td><td><strong>${escapeHtml(p.sku||'-')}</strong></td><td>${escapeHtml(p.name||'-')}</td><td>${escapeHtml(p.category||'-')}</td><td>${formatAmount(p.costPrice)}</td><td>${formatAmount(p.sellingPrice)}</td><td><strong>${Number(p.stock||0)}</strong></td><td><span class="team-status ${low?'off':'on'}">${low?'Low stock':'In stock'}</span></td><td><div class="team-actions"><button type="button" data-product-edit="${escapeHtml(p.id)}" title="Edit"><i class="fa-solid fa-pen"></i></button><button type="button" data-product-delete="${escapeHtml(p.id)}" title="Delete"><i class="fa-solid fa-trash"></i></button></div></td></tr>`}).join(''):'<tr><td colspan="9" class="team-empty">No products found.</td></tr>';
     body.querySelectorAll('[data-product-edit]').forEach(b=>b.onclick=()=>{const p=products.find(x=>x.id===b.dataset.productEdit);if(!p)return;['Id','Sku','Name','Category','Image','Cost','Price','Stock','LowStock'].forEach(k=>{const el=document.getElementById('product'+k);if(el)el.value=k==='Id'?p.id:k==='Sku'?p.sku||'':k==='Name'?p.name||'':k==='Category'?p.category||'':k==='Image'?p.imageUrl||'':k==='Cost'?p.costPrice||0:k==='Price'?p.sellingPrice||0:k==='Stock'?p.stock||0:p.lowStock||0;});});
     body.querySelectorAll('[data-product-delete]').forEach(b=>b.onclick=async()=>{const p=products.find(x=>x.id===b.dataset.productDelete);if(!p)return;if(!(await showProfessionalConfirm(`Delete ${p.name||p.sku||'this product'} permanently?`,'Delete product','Delete')))return;try{await deleteDoc(doc(db,'products',p.id));showAdminToast('Product deleted.','success');renderProductsPage();}catch(e){showAdminToast(e.message||'Could not delete product.','error')}});
   };
@@ -2441,7 +2484,7 @@ function renderSettingsPage(){
       ${section('fa-sliders','Order defaults','Applied to new orders you create. Existing orders are not changed.',`<div class="settings-grid">${select('Default order status','defaultOrderStatus',normalizeOrderStatus(defaults.status||'Pending'),[['Pending','Pending'],['Delivered','Delivered'],['Cancelled','Cancelled']])}${select('Default payment method','defaultPaymentMethod',defaults.paymentMethod||'Cash on Delivery',[['Cash on Delivery','Cash on Delivery'],['Bank Transfer','Bank Transfer'],['Card','Card'],['Paid','Paid']])}</div><div class="settings-actions"><button id="saveOrderDefaults" class="btn" type="button"><i class="fa-solid fa-floppy-disk"></i> Save order defaults</button><span id="orderDefaultsMessage" role="status" class="settings-note"></span></div>`)}
       ${isAdmin()?section('fa-building','Business details','Used on invoices and business documents.',`<div class="settings-grid">${field('Business name','businessName',business.name||'Space Crafting Interiors')}${field('Business phone','businessPhone',business.phone||'','tel')}${field('Business email','businessEmail',business.email||'','email')}${field('Website','businessWebsite',business.website||'','url')}${field('Logo URL','businessLogoUrl',business.logoUrl||'','url')}${field('Business address','businessAddress',business.address||'')}${select('Currency display','businessCurrency',business.currency||'GBP',[['GBP','GBP (£)'],['PKR','PKR'],['EUR','EUR (€)'],['USD','USD ($)']])}</div><p class="settings-note" style="margin-top:10px">Currency changes formatting only; it does not convert existing amounts.</p><div class="settings-actions"><button id="saveBusinessSettings" class="btn" type="button"><i class="fa-solid fa-floppy-disk"></i> Save business details</button><span id="businessSettingsMessage" role="status" class="settings-note"></span></div>`):''}
       ${isAdmin()?section('fa-file-invoice','Invoice & print preferences','These details are included when an order invoice is printed.',`<div class="settings-grid"><div class="settings-field"><label for="invoiceFooter">Invoice footer</label><textarea id="invoiceFooter" maxlength="500" placeholder="Thank you for your order">${escapeHtml(invoice.footer||'Thank you for choosing Space Crafting Interiors.')}</textarea></div><div class="settings-field"><label for="invoiceTerms">Terms & delivery note</label><textarea id="invoiceTerms" maxlength="1000" placeholder="Add your payment or delivery terms">${escapeHtml(invoice.terms||'')}</textarea></div></div><div class="settings-actions"><button id="saveInvoiceSettings" class="btn" type="button"><i class="fa-solid fa-floppy-disk"></i> Save invoice settings</button><span id="invoiceSettingsMessage" role="status" class="settings-note"></span></div>`):''}
-      ${section('fa-shield-halved','Account security','Review account status and request a password reset.',`<div class="settings-readonly"><div><small>Signed in as</small><strong>${escapeHtml(auth.currentUser?.email||'Ã¢â‚¬â€')}</strong></div><div><small>Email verification</small><strong>${auth.currentUser?.emailVerified?'Verified':'Not verified'}</strong></div><div><small>Last sign-in</small><strong>${escapeHtml(auth.currentUser?.metadata?.lastSignInTime||'Unavailable')}</strong></div><div><small>Account created</small><strong>${escapeHtml(auth.currentUser?.metadata?.creationTime||'Unavailable')}</strong></div></div><div class="settings-actions"><button id="resetPasswordBtn" class="btn" type="button"><i class="fa-solid fa-key"></i> Send password reset link</button><span id="securityMessage" role="status" class="settings-note"></span></div>`)}
+      ${section('fa-shield-halved','Account security','Review account status and request a password reset.',`<div class="settings-readonly"><div><small>Signed in as</small><strong>${escapeHtml(auth.currentUser?.email||'-')}</strong></div><div><small>Email verification</small><strong>${auth.currentUser?.emailVerified?'Verified':'Not verified'}</strong></div><div><small>Last sign-in</small><strong>${escapeHtml(auth.currentUser?.metadata?.lastSignInTime||'Unavailable')}</strong></div><div><small>Account created</small><strong>${escapeHtml(auth.currentUser?.metadata?.creationTime||'Unavailable')}</strong></div></div><div class="settings-actions"><button id="resetPasswordBtn" class="btn" type="button"><i class="fa-solid fa-key"></i> Send password reset link</button><span id="securityMessage" role="status" class="settings-note"></span></div>`)}
       ${(isAdmin()||isManager())?section('fa-database','Data tools','Admin-only database snapshot and manager activity log.',`<p class="settings-note">Download a copy of the business records. Restoring a snapshot is not available here.</p><div class="settings-actions">${isAdmin()?'<button id="openBackupSettings" class="btn" type="button"><i class="fa-solid fa-download"></i> Open database backup</button>':''}${isManager()?'<button id="openAuditSettings" class="btn" type="button"><i class="fa-solid fa-clock-rotate-left"></i> Open activity log</button>':''}</div>`):''}`;
     const themeSelect=document.getElementById('settingTheme');
     themeSelect.value=theme;
@@ -2601,7 +2644,7 @@ async function setupOrderAssignments(){
     }catch(error){console.warn('Order assignment lists unavailable:',error);showAdminToast('Staff names could not be loaded. Ask an Administrator to refresh the staff directory.','error');}
 }
 function renderPerformancePage(){if(!isAdmin())return;const body=document.getElementById('performanceBody');if(!body)return;const map={};(window._orders||[]).forEach(o=>{const k=o.createdBy||'unassigned';if(!map[k])map[k]={name:o.createdByName||'Unassigned',orders:0,delivered:0,cancelled:0,revenue:0,commission:0};const u=map[k];u.orders++;if(o.status==='Delivered'){u.delivered++;u.revenue+=Number(o.totalAmount)||0;u.commission+=Number(o.commissionAmount)||0;}if(o.status==='Cancelled')u.cancelled++;});const rows=Object.values(map).sort((a,b)=>b.revenue-a.revenue);body.innerHTML=rows.length?rows.map(u=>`<tr><td><strong>${escapeHtml(u.name)}</strong></td><td>${u.orders}</td><td>${u.delivered}</td><td>${u.cancelled}</td><td>${formatAmount(u.revenue)}</td><td>${formatAmount(u.commission)}</td><td>${u.orders?Math.round(u.delivered/u.orders*100):0}%</td></tr>`).join(''):'<tr><td colspan="7" class="team-empty">No team sales yet.</td></tr>';const c=document.getElementById('commissionSummary');if(c){const earned=rows.reduce((s,u)=>s+u.commission,0);c.innerHTML=`<div class="metric"><span>Delivered commission</span><strong>${formatAmount(earned)}</strong></div>`;}}
-async function renderAuditPage_legacy(){if(!isManager())return;const body=document.getElementById('auditBody');if(!body)return;body.innerHTML='<tr><td colspan="5" class="team-empty">Loading activity…</td></tr>';try{const snap=await getDocs(collection(db,'auditLogs'));const rows=[];snap.forEach(d=>rows.push({id:d.id,...d.data()}));rows.sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));body.innerHTML=rows.slice(0,250).map(r=>`<tr><td>${escapeHtml(formatHistoryDate(r.at))}</td><td><strong>${escapeHtml(r.actorName||'Ã¢â‚¬â€')}</strong><small>${escapeHtml(r.actorRole||'')}</small></td><td>${escapeHtml(r.action||'Ã¢â‚¬â€')}</td><td>${escapeHtml(r.orderId||'Ã¢â‚¬â€')}</td><td>${escapeHtml(JSON.stringify(r.details||{}))}</td></tr>`).join('')||'<tr><td colspan="5" class="team-empty">No activity recorded yet.</td></tr>';}catch(e){body.innerHTML='<tr><td colspan="5" class="team-empty">Audit log unavailable.</td></tr>';}}
+async function renderAuditPage_legacy(){if(!isManager())return;const body=document.getElementById('auditBody');if(!body)return;body.innerHTML='<tr><td colspan="5" class="team-empty">Loading activity…</td></tr>';try{const snap=await getDocs(collection(db,'auditLogs'));const rows=[];snap.forEach(d=>rows.push({id:d.id,...d.data()}));rows.sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));body.innerHTML=rows.slice(0,250).map(r=>`<tr><td>${escapeHtml(formatHistoryDate(r.at))}</td><td><strong>${escapeHtml(r.actorName||'-')}</strong><small>${escapeHtml(r.actorRole||'')}</small></td><td>${escapeHtml(r.action||'-')}</td><td>${escapeHtml(r.orderId||'-')}</td><td>${escapeHtml(JSON.stringify(r.details||{}))}</td></tr>`).join('')||'<tr><td colspan="5" class="team-empty">No activity recorded yet.</td></tr>';}catch(e){body.innerHTML='<tr><td colspan="5" class="team-empty">Audit log unavailable.</td></tr>';}}
 async function exportBusinessBackup(){
     if(!isAdmin())return;
     const button=document.getElementById('backupBtn');if(button){button.disabled=true;button.textContent='Preparing backup...';}
