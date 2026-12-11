@@ -1142,8 +1142,7 @@ function renderOperationsPanels(orders){
     if(overdueList) overdueList.innerHTML=overdue.length?overdue.map(o=>`<div class="ops-item overdue"><div><strong>${escapeHtml(o.id)} · ${escapeHtml(o.customer||'')}</strong><small>${escapeHtml(o.postcode||'Ã¢â‚¬â€')} · Due ${escapeHtml(formatOrderDateTime(o.expectedDeliveryDateTime).date)}</small></div><span class="ops-badge">${escapeHtml(normalizeOrderStatus(o.status))}</span></div>`).join(''):'<div class="ops-empty">No overdue orders. Nice.</div>';
     const openOrders=orders.filter(order=>normalizeOrderStatus(order.status)==='Pending').sort((a,b)=>String(b.createdAt||b.bookingDateTime||b.id).localeCompare(String(a.createdAt||a.bookingDateTime||a.id))).slice(0,6);
     if(openOrdersList){
-        openOrdersList.innerHTML=openOrders.length?openOrders.map(order=>`<button type="button" class="ops-item ops-order-link" data-open-order="${escapeHtml(order.id)}"><span><strong>${escapeHtml(order.customer||"Customer")} · ${escapeHtml(order.id)}</strong><small>${escapeHtml(order.phone||"No phone number")}</small></span><span class="ops-badge">Pending</span></button>`).join(""):`<div class="ops-empty">No pending orders.</div>`;
-        openOrdersList.querySelectorAll("[data-open-order]").forEach(button=>button.addEventListener("click",()=>{const order=(window._orders||[]).find(item=>item.id===button.dataset.openOrder);if(order)openEditOrder(order);}));
+        openOrdersList.innerHTML=openOrders.length?openOrders.map(order=>`<div class="ops-item"><span><strong>${escapeHtml(order.customer||"Customer")} · ${escapeHtml(order.id)}</strong><small>${escapeHtml(order.phone||"No phone number")}</small></span><span class="ops-badge">Pending</span></div>`).join(""):`<div class="ops-empty">No pending orders.</div>`;
     }
     if(monthlySalesSnapshot){
         const now=new Date();
@@ -1297,7 +1296,8 @@ function updateDashboardCharts(orders, periodDays = 7){
         refreshOrdersBtn.addEventListener('click',async()=>{
             refreshOrdersBtn.disabled=true;
             refreshOrdersBtn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Refreshing';
-            try{ await loadOrders(); showAdminToast(`Orders refreshed Ã¢â‚¬â€ ${window._orders?.length||0} found.`,'success'); }
+            try{ await loadOrders(); if(window._ordersLoaded)showCornerToast(`Orders refreshed · ${window._orders?.length||0} found.`,'success');else showCornerToast('Orders could not be refreshed. Please try again.','error'); }
+            catch(error){showCornerToast(error.message||'Orders could not be refreshed. Please try again.','error');}
             finally{ refreshOrdersBtn.disabled=false; refreshOrdersBtn.innerHTML='<i class="fa-solid fa-arrows-rotate"></i> Refresh'; }
         });
     }
@@ -1406,9 +1406,13 @@ function updateDashboardCharts(orders, periodDays = 7){
               target.innerHTML=`<div style="color:#EF4444;padding:16px">Error loading page: ${err.message||err}</div>`;
           }
         };
-        if(previous&&typeof previous.animate==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        if(previous&&typeof previous.animate==='function'){
           previous.getAnimations().forEach(animation=>animation.cancel());
-          const exit=previous.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-5px)'}],{duration:110,easing:'ease-in',fill:'both'});
+          const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const exit=previous.animate(
+            reducedMotion?[{opacity:1},{opacity:0}]:[{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(-9px) scale(.99)'}],
+            {duration:reducedMotion?170:240,easing:reducedMotion?'ease-out':'ease-in',fill:'both'}
+          );
           exit.finished.then(activateTarget).catch(()=>{});
         }else activateTarget();
     }
@@ -1640,17 +1644,33 @@ function dismissGlobalNotice(){
   const callback=window._globalNoticeOnClose;window._globalNoticeOnClose=null;callback?.();
   setTimeout(()=>{if(!layer.classList.contains('is-visible'))layer.hidden=true;},180);
 }
+function showCornerToast(message,type='success'){
+    let host=document.getElementById('cornerToastHost');
+    if(!host){host=document.createElement('div');host.id='cornerToastHost';host.className='corner-toast-host';document.body.appendChild(host);}
+    clearTimeout(window._cornerToastTimer);
+    const toast=document.createElement('div');toast.className='corner-toast';toast.dataset.type=type==='error'?'error':'success';toast.setAttribute('role',type==='error'?'alert':'status');
+    const icon=document.createElement('i');icon.className=`fa-solid ${type==='error'?'fa-circle-exclamation':'fa-circle-check'}`;icon.setAttribute('aria-hidden','true');
+    const text=document.createElement('span');text.textContent=String(message||'');
+    const close=document.createElement('button');close.type='button';close.className='corner-toast-close';close.setAttribute('aria-label','Dismiss notification');close.innerHTML='<i class="fa-solid fa-xmark"></i>';
+    close.addEventListener('click',()=>dismissCornerToast(toast));toast.replaceChildren(icon,text,close);host.replaceChildren(toast);
+    requestAnimationFrame(()=>toast.classList.add('is-visible'));
+    if(type!=='error')window._cornerToastTimer=setTimeout(()=>dismissCornerToast(toast),5000);
+}
+function dismissCornerToast(toast=document.querySelector('.corner-toast')){
+    if(!toast)return;clearTimeout(window._cornerToastTimer);toast.classList.remove('is-visible');setTimeout(()=>toast.remove(),300);
+}
 window.showAppNotice=showAdminToast;
 
 function setupClickAnimations(){
-    const interactive='button,a[href],[role="button"],input[type="button"],input[type="submit"],input[type="checkbox"],input[type="radio"],select,summary,[data-page]';
+    const interactive='button,a[href],[role="button"],input[type="button"],input[type="submit"],summary,[data-page]';
     const animate=element=>{
         if(!element||element.disabled||element.getAttribute('aria-disabled')==='true')return;
+        if(element.classList.contains('click-feedback'))return;
         element.classList.remove('click-feedback');
         void element.offsetWidth;
         element.classList.add('click-feedback');
         clearTimeout(element._clickFeedbackTimer);
-        element._clickFeedbackTimer=setTimeout(()=>element.classList.remove('click-feedback'),260);
+        element._clickFeedbackTimer=setTimeout(()=>element.classList.remove('click-feedback'),500);
     };
     document.addEventListener('click',event=>{
         const element=event.target instanceof Element?event.target.closest(interactive):null;
@@ -1824,10 +1844,9 @@ function renderSalesPage(orders){
         const count=document.getElementById('salesOrderCount'); if(count) count.textContent=items.length;
         const delivered=document.getElementById('salesDeliveredCount'); if(delivered) delivered.textContent=items.filter(o=>o.status==='Delivered').length;
         const cancelled=document.getElementById('salesCancelledCount'); if(cancelled) cancelled.textContent=items.filter(o=>o.status==='Cancelled').length;
-        if(!items.length){ body.innerHTML='<tr><td colspan="20" class="sales-empty"><i class="fa-solid fa-file-circle-xmark" style="font-size:24px;display:block;margin-bottom:8px"></i>No sales/orders in this month.</td></tr>'; return; }
+        if(!items.length){ body.innerHTML='<tr><td colspan="19" class="sales-empty"><i class="fa-solid fa-file-circle-xmark" style="font-size:24px;display:block;margin-bottom:8px"></i>No sales/orders in this month.</td></tr>'; return; }
         body.innerHTML=items.map((order,index)=>{
             const products=order.productDetails||((Array.isArray(order.products)&&order.products.length)?order.products.map(item=>`${item.name||item.sku||'Product'}${item.quantity?` x ${item.quantity}`:''}`).join(', '):'Not provided');
-            const paymentStatus=order.paymentStatus||derivePaymentStatus(order.totalAmount,order.paidAmount,order.paymentStatus);
             return `<tr>
               <td class="sales-number-cell">${index+1}</td>
               <td><strong class="sales-id">${escapeHtml(order.id||'')}</strong></td>
@@ -1845,7 +1864,6 @@ function renderSalesPage(orders){
               <td><span class="sales-status ${salesStatusClass(order.status)}">${escapeHtml(normalizeOrderStatus(order.status))}</span></td>
               <td class="sales-money-cell">${formatAmount(order.totalAmount)}</td>
               <td>${escapeHtml(order.paymentMethod||'Not provided')}</td>
-              <td><span class="payment-badge ${String(paymentStatus).toLowerCase().replace(/\s+/g,'-')}">${escapeHtml(paymentStatus)}</span></td>
               <td class="sales-money-cell">${formatAmount(order.paidAmount||0)}</td>
               <td class="sales-money-cell ${calculateBalance(order)>0?'balance-due':'balance-paid'}">${formatAmount(calculateBalance(order))}</td>
               <td class="sales-wrap-cell">${order.status==='Cancelled'?escapeHtml(getCancellationReason(order)||'Not provided'):'—'}</td>
@@ -1865,16 +1883,16 @@ function salesWorkbookRows(items){
         order.productDetails||((Array.isArray(order.products)?order.products:[]).map(item=>`${item.name||item.sku||'Product'}${item.quantity?` x ${item.quantity}`:''}`).join(', ')),
         salesDisplayDate(order.bookingDateTime||order.createdAt||order.updated),salesDisplayDate(order.expectedDeliveryDateTime),
         order.managerName||'',order.teamLeaderName||order.leaderName||'',order.memberName||order.assignedToName||'',normalizeOrderStatus(order.status),
-        Number(order.totalAmount)||0,order.paymentMethod||'',order.paymentStatus||derivePaymentStatus(order.totalAmount,order.paidAmount,order.paymentStatus),
+        Number(order.totalAmount)||0,order.paymentMethod||'',
         Number(order.paidAmount)||0,calculateBalance(order),order.status==='Cancelled'?getCancellationReason(order):''
     ]);
 }
 function styleSalesSheet(ws, rowCount){
-    ws['!cols']=[{wch:6},{wch:22},{wch:24},{wch:17},{wch:34},{wch:10},{wch:13},{wch:42},{wch:18},{wch:18},{wch:22},{wch:22},{wch:22},{wch:15},{wch:15},{wch:22},{wch:19},{wch:15},{wch:17},{wch:34}];
+    ws['!cols']=[{wch:6},{wch:22},{wch:24},{wch:17},{wch:34},{wch:10},{wch:13},{wch:42},{wch:18},{wch:18},{wch:22},{wch:22},{wch:22},{wch:15},{wch:15},{wch:22},{wch:15},{wch:17},{wch:34}];
     ws['!freeze']={xSplit:0,ySplit:3};
-    if(rowCount>3) ws['!autofilter']={ref:`A3:T${rowCount}`};
+    if(rowCount>3) ws['!autofilter']={ref:`A3:S${rowCount}`};
     const range=XLSX.utils.decode_range(ws['!ref']);
-    for(let c=0;c<=19;c++){
+    for(let c=0;c<=18;c++){
         const cell=ws[XLSX.utils.encode_cell({r:0,c})];
         if(cell) cell.s={font:{bold:true,color:'FFFFFF',sz:12},fill:{fgColor:{rgb:'2563EB'}},alignment:{vertical:'center'}};
         const header=ws[XLSX.utils.encode_cell({r:2,c})];
@@ -1887,7 +1905,7 @@ function styleSalesSheet(ws, rowCount){
             if(statusCell.v==='Delivered')fill='059669'; else if(statusCell.v==='Cancelled')fill='DC2626'; else if(statusCell.v==='Pending')fill='D97706';
             statusCell.s={font:{bold:true,color},fill:{fgColor:{rgb:fill}},alignment:{horizontal:'center'}};
         }
-        for(let c=0;c<=19;c++){
+        for(let c=0;c<=18;c++){
             const cell=ws[XLSX.utils.encode_cell({r,c})];
             if(cell && !cell.s) cell.s={alignment:{vertical:'center',wrapText:true}};
         }
@@ -1895,9 +1913,9 @@ function styleSalesSheet(ws, rowCount){
     ws['!rows']=[{hpt:28},{hpt:6},{hpt:22}];
 }
 function buildSalesSheet(items,label){
-    const rows=[['SPACE CRAFTING INTERIORS - SALES SHEET'],[label],['#','Order ID','Customer Name','Phone','Address','Floor','Postcode','Product Details','Booking Date','Delivery Date','Manager','Team Leader','Member','Status',`Total (${businessCurrencySymbol()})`,'Payment Method','Payment Status',`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`,'Cancellation'],...salesWorkbookRows(items)];
+    const rows=[['SPACE CRAFTING INTERIORS - SALES SHEET'],[label],['#','Order ID','Customer Name','Phone','Address','Floor','Postcode','Product Details','Booking Date','Delivery Date','Manager','Team Leader','Member','Status',`Total (${businessCurrencySymbol()})`,'Payment Method',`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`,'Cancellation'],...salesWorkbookRows(items)];
     const ws=XLSX.utils.aoa_to_sheet(rows);
-    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:19}},{s:{r:1,c:0},e:{r:1,c:19}}];
+    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:18}},{s:{r:1,c:0},e:{r:1,c:18}}];
     ws['A1'].s={font:{bold:true,color:'FFFFFF',sz:16},fill:{fgColor:{rgb:'1D4ED8'}},alignment:{vertical:'center'}};
     ws['A2'].s={font:{bold:true,color:'1E293B',sz:11},fill:{fgColor:{rgb:'DBEAFE'}},alignment:{vertical:'center'}};
     styleSalesSheet(ws, rows.length);
@@ -1934,7 +1952,7 @@ function renderInvoicesPage(orders){
         }
         tbody.innerHTML = items.map(order => {
             const booking = formatOrderDateTime(order.bookingDateTime || order.createdAt || order.updated);
-            return `<tr><td>${escapeHtml(order.id)}</td><td>${escapeHtml(order.customer || 'Ã¢â‚¬â€')}</td><td>${escapeHtml(booking.full)}</td><td>${formatAmount(order.totalAmount)}</td><td>${escapeHtml(order.paymentMethod || 'Ã¢â‚¬â€')}<div class="payment-badge ${String(order.paymentStatus||'Unpaid').toLowerCase().replace(/\s+/g,'-')}">${escapeHtml(order.paymentStatus||'Unpaid')}</div></td><td><span class="badge ${order.status === 'Delivered' ? 'delivered' : order.status === 'Rescheduled' ? 'rescheduled' : order.status === 'Cancelled' ? 'cancelled' : normalizeOrderStatus(order.status) === 'Pending' ? 'pending' : 'processing'}">${escapeHtml(normalizeOrderStatus(order.status))}</span></td><td class="${calculateBalance(order)>0?'balance-due':'balance-paid'}">${formatAmount(calculateBalance(order))}</td><td><button class="invoicePagePrintBtn action-btn invoice-btn" data-id="${escapeHtml(order.id)}"><i class="fa-solid fa-print"></i> Print Invoice</button></td></tr>`;
+            return `<tr><td>${escapeHtml(order.id)}</td><td>${escapeHtml(order.customer || 'Ã¢â‚¬â€')}</td><td>${escapeHtml(booking.full)}</td><td>${formatAmount(order.totalAmount)}</td><td>${escapeHtml(order.paymentMethod || 'Ã¢â‚¬â€')}<div class="payment-badge ${String(order.paymentStatus||'Unpaid').toLowerCase().replace(/\s+/g,'-')}">${escapeHtml(order.paymentStatus||'Unpaid')}</div></td><td><span class="badge ${order.status === 'Delivered' ? 'delivered' : order.status === 'Rescheduled' ? 'rescheduled' : order.status === 'Cancelled' ? 'cancelled' : normalizeOrderStatus(order.status) === 'Pending' ? 'pending' : 'processing'}">${escapeHtml(normalizeOrderStatus(order.status))}</span></td><td class="${calculateBalance(order)>0?'balance-due':'balance-paid'}">${formatAmount(calculateBalance(order))}</td><td><button class="invoicePagePrintBtn action-btn invoice-btn" data-id="${escapeHtml(order.id)}"><i class="fa-solid fa-file-invoice"></i> Print Invoice</button></td></tr>`;
         }).join('');
         tbody.querySelectorAll('.invoicePagePrintBtn').forEach(button => button.addEventListener('click', () => printInvoice((window._orders || []).find(order => order.id === button.dataset.id))));
     };
@@ -2438,6 +2456,7 @@ let systemThemeMedia=null;
 let activeThemePreference='dark';
 function applyThemePreference(preference){
     activeThemePreference=['system','light','dark'].includes(preference)?preference:'dark';
+    try{localStorage.setItem('sci-theme-preference',activeThemePreference);}catch(error){console.warn('Theme preference could not be cached locally:',error);}
     if(!systemThemeMedia&&window.matchMedia){
         systemThemeMedia=window.matchMedia('(prefers-color-scheme: light)');
         const syncSystemTheme=()=>{if(activeThemePreference==='system')document.documentElement.dataset.theme=systemThemeMedia.matches?'light':'dark';};
