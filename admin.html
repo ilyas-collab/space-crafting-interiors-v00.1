@@ -1754,10 +1754,10 @@ body.modal-open{overflow:hidden}
 <style>
 .create-order-form{grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;}
 .create-order-form label[for],.create-order-form > input,.create-order-form > select,.create-order-form > textarea{grid-column:auto!important;grid-row:auto!important;min-width:0;}
-.create-order-form #address,.create-order-form #productDetails,.create-order-form .order-items-builder,.create-order-form .create-order-message{grid-column:1/-1!important;}
+.create-order-form #address,.create-order-form #productDetails,.create-order-form .create-order-message{grid-column:1/-1!important;}
 .create-order-form #createOrderBtn{grid-column:1/-1!important;min-height:48px;}
 .order-system-fields[hidden]{display:none!important;}
-@media(max-width:680px){.create-order-form{grid-template-columns:1fr;}.create-order-form label[for],.create-order-form > input,.create-order-form > select,.create-order-form > textarea,.create-order-form #address,.create-order-form #productDetails,.create-order-form .order-items-builder,.create-order-form #createOrderBtn,.create-order-form .create-order-message{grid-column:1!important;}}
+@media(max-width:680px){.create-order-form{grid-template-columns:1fr;}.create-order-form label[for],.create-order-form > input,.create-order-form > select,.create-order-form > textarea,.create-order-form #address,.create-order-form #productDetails,.create-order-form #createOrderBtn,.create-order-form .create-order-message{grid-column:1!important;}}
 </style><style id="responsive-global-search">
 @media(max-width:900px){
   .header-title{flex:0 1 auto;min-width:0}
@@ -2341,27 +2341,6 @@ Orders Management
 
 </div>
 
-<!-- PRODUCTS PAGE -->
-<div id="productsPage" class="page" data-admin-only>
-  <div class="sales-hero"><div><div class="sales-eyebrow"><i class="fa-solid fa-boxes-stacked"></i> Product Management</div><h2>Products & Inventory</h2><p>Manage SKUs, categories, prices, stock and low-stock alerts.</p></div></div>
-  <div class="team-grid">
-    <div class="team-card"><h3>Add / Edit Product</h3><p>Product records are saved to your business account.</p><form id="productForm">
-      <input type="hidden" id="productId"><div class="team-field"><label for="productSku">SKU</label><input id="productSku" required placeholder="e.g. FB-001"></div>
-      <div class="team-field"><label for="productName">Product Name</label><input id="productName" required placeholder="e.g. Florence Plush Velvet Bed"></div>
-      <div class="team-field"><label for="productCategory">Category</label><input id="productCategory" placeholder="Beds / Sofas / Wardrobes"></div>
-      <div class="team-field"><label for="productImage">Product Image URL</label><input id="productImage" type="url" placeholder="https://.../product.jpg"></div>
-      <div class="team-field"><label for="productCost">Cost Price (£)</label><input id="productCost" type="number" min="0" step="0.01" value="0"></div>
-      <div class="team-field"><label for="productPrice">Selling Price (£)</label><input id="productPrice" type="number" min="0" step="0.01" value="0"></div>
-      <div class="team-field"><label for="productStock">Stock Quantity</label><input id="productStock" type="number" min="0" step="1" value="0"></div>
-      <div class="team-field"><label for="productLowStock">Low-stock Alert At</label><input id="productLowStock" type="number" min="0" step="1" value="2"></div>
-      <div style="display:flex;gap:8px"><button class="team-create-btn" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save Product</button><button id="productReset" class="btn" type="button" style="width:auto">Reset</button></div><div id="productMessage" class="team-message"></div>
-    </form></div>
-    <div class="team-card"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:14px"><div><h3>Product Catalogue</h3><p style="margin:5px 0 0">Live inventory and pricing.</p></div><input id="productSearch" placeholder="Search SKU or product..." style="max-width:220px;height:40px;padding:0 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg-main);color:var(--text)"></div>
-      <div class="team-table-wrap"><table class="team-table"><thead><tr><th>Image</th><th>SKU</th><th>Product</th><th>Category</th><th>Cost</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr></thead><tbody id="productsBody"><tr><td colspan="9" class="team-empty">Loading products...</td></tr></tbody></table></div>
-    </div>
-  </div>
-</div>
-
 <!-- INVOICES PAGE -->
 <div id="invoicesPage" class="page">
   <div class="table-box">
@@ -2450,9 +2429,9 @@ Browse customer records and jump to order history.
       <div class="sales-scroll-hint"><i class="fa-solid fa-arrows-left-right"></i> Swipe or scroll horizontally to see every sales detail</div>
       <table class="sales-table">
         <thead>
-          <tr><th>#</th><th>Order ID</th><th>Customer Name</th><th>Phone</th><th>Address</th><th>Floor</th><th>Postcode</th><th>Product Details</th><th>Booking Date</th><th>Delivery Date</th><th>Manager</th><th>Team Leader</th><th>Member</th><th>Status</th><th>Total</th><th>Payment Method</th><th>Paid</th><th>Balance Due</th><th>Cancellation</th></tr>
+          <tr><th>#</th><th>Order ID</th><th>Customer Name</th><th>Phone</th><th>Address</th><th>Floor</th><th>Booking Date</th><th>Delivery Date</th><th>Manager</th><th>Team Leader</th><th>Member</th><th>Status</th><th>Total</th><th>Payment Method</th><th>Paid</th><th>Balance Due</th><th>Cancellation</th></tr>
         </thead>
-        <tbody id="salesSheetBody"><tr><td colspan="19" class="sales-empty">Loading sales...</td></tr></tbody>
+        <tbody id="salesSheetBody"><tr><td colspan="17" class="sales-empty">Loading sales...</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -2657,7 +2636,7 @@ body.command-open{overflow:hidden;}
 <style id="sales-sheet-and-order-view">
 .sales-scroll-hint{display:none}
 .sales-table-wrap{position:relative;max-width:100%;overflow:auto;overscroll-behavior-x:contain;scrollbar-color:#64748b #111827;scrollbar-width:thin}
-.sales-table{width:100%;min-width:2500px;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.sales-table{width:100%;min-width:2475px;table-layout:fixed;border-collapse:separate;border-spacing:0}
 .sales-table th,.sales-table td{padding:13px 12px;vertical-align:middle;line-height:1.45;white-space:normal;overflow-wrap:anywhere;word-break:normal}
 .sales-table th{height:52px;background:#111827;border-bottom:1px solid rgba(148,163,184,.18);font-size:10px;letter-spacing:.065em}
 .sales-table td{height:62px;border-bottom:1px solid rgba(148,163,184,.13);font-size:12px;color:#E2E8F0}
@@ -2668,19 +2647,17 @@ body.command-open{overflow:hidden;}
 .sales-table th:nth-child(4),.sales-table td:nth-child(4){width:140px}
 .sales-table th:nth-child(5),.sales-table td:nth-child(5){width:250px}
 .sales-table th:nth-child(6),.sales-table td:nth-child(6){width:78px}
-.sales-table th:nth-child(7),.sales-table td:nth-child(7){width:110px}
-.sales-table th:nth-child(8),.sales-table td:nth-child(8){width:280px}
-.sales-table th:nth-child(9),.sales-table td:nth-child(9),.sales-table th:nth-child(10),.sales-table td:nth-child(10){width:150px}
-.sales-table th:nth-child(11),.sales-table td:nth-child(11),.sales-table th:nth-child(12),.sales-table td:nth-child(12),.sales-table th:nth-child(13),.sales-table td:nth-child(13){width:150px}
-.sales-table th:nth-child(14),.sales-table td:nth-child(14){width:115px}
-.sales-table th:nth-child(15),.sales-table td:nth-child(15){width:120px}
-.sales-table th:nth-child(16),.sales-table td:nth-child(16),.sales-table th:nth-child(17),.sales-table td:nth-child(17){width:150px}
-.sales-table th:nth-child(17),.sales-table td:nth-child(17){width:105px}
-.sales-table th:nth-child(18),.sales-table td:nth-child(18){width:125px}
-.sales-table th:nth-child(19),.sales-table td:nth-child(19){width:240px}
+.sales-table th:nth-child(7),.sales-table td:nth-child(7),.sales-table th:nth-child(8),.sales-table td:nth-child(8){width:150px}
+.sales-table th:nth-child(9),.sales-table td:nth-child(9),.sales-table th:nth-child(10),.sales-table td:nth-child(10),.sales-table th:nth-child(11),.sales-table td:nth-child(11){width:150px}
+.sales-table th:nth-child(12),.sales-table td:nth-child(12){width:115px}
+.sales-table th:nth-child(13),.sales-table td:nth-child(13){width:120px}
+.sales-table th:nth-child(14),.sales-table td:nth-child(14){width:150px}
+.sales-table th:nth-child(15),.sales-table td:nth-child(15){width:105px}
+.sales-table th:nth-child(16),.sales-table td:nth-child(16){width:125px}
+.sales-table th:nth-child(17),.sales-table td:nth-child(17){width:240px}
 .sales-table .sales-number-cell,.sales-table .sales-money-cell{white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}
 .sales-table .sales-id{display:block;white-space:normal;overflow-wrap:anywhere;color:#C7D8F0;font-size:11px}
-.sales-table .sales-products-cell,.sales-table .sales-wrap-cell{white-space:pre-wrap;overflow-wrap:anywhere}
+.sales-table .sales-wrap-cell{white-space:pre-wrap;overflow-wrap:anywhere}
 .sales-table .sales-status,.sales-table .payment-badge{white-space:nowrap}
 .order-view-backdrop{position:fixed;inset:0;z-index:10030;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(2,6,23,.76);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .order-view-modal{display:flex;flex-direction:column;width:min(850px,100%);max-height:min(92vh,900px);max-height:min(92dvh,900px);overflow:hidden;border:1px solid rgba(148,163,184,.2);border-radius:22px;background:linear-gradient(150deg,#1b2940,#101a2b);box-shadow:0 30px 100px rgba(0,0,0,.52)}
@@ -2694,7 +2671,7 @@ body.command-open{overflow:hidden;}
 .order-view-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.order-view-field{min-width:0;padding:11px 12px;border:1px solid rgba(148,163,184,.13);border-radius:12px;background:rgba(8,15,28,.3)}.order-view-field.wide{grid-column:1/-1}.order-view-field>span{display:block;margin-bottom:5px;color:#8FA1BA;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.order-view-field>strong{display:block;color:#F1F5FA;font-size:12px;font-weight:650;overflow-wrap:anywhere}.order-view-money .order-view-field>strong{font-size:15px}
 .order-view-long-text{padding:13px;border:1px solid rgba(148,163,184,.13);border-radius:12px;background:rgba(8,15,28,.3);color:#E2E8F0;font-size:12px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.order-view-history{display:grid;gap:12px}.order-view-history-item{display:flex;gap:10px}.order-view-history-dot{flex:0 0 9px;width:9px;height:9px;margin-top:4px;border-radius:50%;background:#D6B66F;box-shadow:0 0 0 4px rgba(214,182,111,.12)}.order-view-history-item strong,.order-view-history-item small{display:block}.order-view-history-item strong{font-size:12px}.order-view-history-item small,.order-view-history-item p,.order-view-muted{margin:3px 0 0;color:#91A2BB;font-size:11px;line-height:1.5}.order-view-footer{display:flex;justify-content:flex-end;gap:9px;padding:14px 24px;border-top:1px solid rgba(148,163,184,.14);background:rgba(7,13,24,.35)}.order-view-footer button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 14px;border:1px solid rgba(148,163,184,.19);border-radius:11px;background:#1A2940;color:#E6EDF7;font-size:12px;font-weight:700;cursor:pointer}.order-view-footer .order-view-edit{border-color:rgba(214,182,111,.35);background:linear-gradient(135deg,#D6B66F,#B58B35);color:#101827}
 .viewOrderBtn{color:#93C5FD}
-@media(max-width:700px){.sales-scroll-hint{position:sticky;left:0;display:flex;align-items:center;gap:7px;padding:9px 12px;background:#111827;color:#93A9C6;font-size:10px}.sales-sheet-head{align-items:flex-start;gap:10px;padding:15px}.sales-sheet-head h3{font-size:17px}.sales-live{white-space:nowrap;font-size:10px}.sales-table{min-width:2500px}.order-view-backdrop{align-items:flex-end;padding:0}.order-view-modal{width:100%;max-height:94vh;max-height:94dvh;border-radius:22px 22px 0 0}.order-view-header{padding:17px 18px}.order-view-header h2{font-size:19px}.order-view-scroll{padding:14px 17px 18px}.order-view-footer{padding:12px 17px calc(12px + env(safe-area-inset-bottom))}.order-view-footer button{flex:1}.order-view-booked{margin-left:0;width:100%}}
+@media(max-width:700px){.sales-scroll-hint{position:sticky;left:0;display:flex;align-items:center;gap:7px;padding:9px 12px;background:#111827;color:#93A9C6;font-size:10px}.sales-sheet-head{align-items:flex-start;gap:10px;padding:15px}.sales-sheet-head h3{font-size:17px}.sales-live{white-space:nowrap;font-size:10px}.sales-table{min-width:2475px}.order-view-backdrop{align-items:flex-end;padding:0}.order-view-modal{width:100%;max-height:94vh;max-height:94dvh;border-radius:22px 22px 0 0}.order-view-header{padding:17px 18px}.order-view-header h2{font-size:19px}.order-view-scroll{padding:14px 17px 18px}.order-view-footer{padding:12px 17px calc(12px + env(safe-area-inset-bottom))}.order-view-footer button{flex:1}.order-view-booked{margin-left:0;width:100%}}
 @media(max-width:420px){.order-view-grid{grid-template-columns:1fr 1fr;gap:7px}.order-view-field{padding:9px}.order-view-field>strong{font-size:11px}.order-view-field.wide{grid-column:1/-1}}
 </style>
 
