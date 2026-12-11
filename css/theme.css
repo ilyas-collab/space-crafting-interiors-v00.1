@@ -298,6 +298,8 @@ body:not(.login-screen) .notification > i { line-height:1; font-size:16px; }
 body:not(.login-screen) #notificationBadge[hidden] { display:none !important; }
 body:not(.login-screen) .notification #notificationBadge:not([hidden]) { position:absolute; top:-5px; right:-5px; display:grid; place-items:center; min-width:18px; height:18px; padding:0 4px; border:2px solid var(--bg-main); border-radius:999px; background:var(--red); color:#fff; font-size:9px; line-height:1; font-weight:800; animation:none !important; }
 body:not(.login-screen) .notification-panel { z-index:200; width:min(370px,calc(100vw - 24px)); max-height:min(520px,calc(100dvh - 100px)); overflow:auto; overscroll-behavior:contain; }
+body:not(.login-screen) .notification-panel.is-open { animation: app-dropdown-enter .18s ease both; }
+body:not(.login-screen) .notification-panel.is-closing { pointer-events:none; animation: app-dropdown-exit .18s ease both; }
 body:not(.login-screen) .notification-item { width:100%; align-items:center; border:0; border-bottom:1px solid var(--border); background:transparent; color:var(--text); text-align:left; cursor:pointer; }
 body:not(.login-screen) .notification-item:hover { background:rgba(214,184,117,.06); }
 body:not(.login-screen) .notification-item[data-unread="true"] { background:rgba(214,184,117,.035); }
@@ -468,6 +470,11 @@ body:not(.login-screen) .invoicePagePrintBtn:active { transform: translateY(0); 
 
 /* Motion is shared and restrained across all screens and dialogs. */
 @keyframes app-page-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes app-modal-panel-enter { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes app-modal-backdrop-exit { to { opacity: 0; } }
+@keyframes app-modal-panel-exit { to { opacity: 0; transform: translateY(6px) scale(.97); } }
+@keyframes app-dropdown-enter { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes app-dropdown-exit { to { opacity: 0; transform: translateY(-4px); } }
 @keyframes app-skeleton-shimmer { from { background-position: 120% 0; } to { background-position: -20% 0; } }
 @keyframes app-click-feedback { 0% { transform: scale(1); } 42% { transform: scale(.985); } 100% { transform: scale(1); } }
 .click-feedback { animation: app-click-feedback .3s cubic-bezier(.2,.8,.2,1); transform-origin: center; }
@@ -478,17 +485,29 @@ button:active, a[href]:active, [role="button"]:active, select:active, summary:ac
 .logout-modal-backdrop, .command-backdrop, .professional-confirm-backdrop {
   animation: app-page-enter .28s cubic-bezier(.2,.8,.2,1) both;
 }
+.quick-order-modal-backdrop > .quick-order-modal,
+.edit-modal-backdrop > .edit-modal,
+.order-view-backdrop > .order-view-modal,
+.logout-modal-backdrop > .logout-modal,
+.command-backdrop > .command-modal,
+.professional-confirm-backdrop > .quick-order-modal {
+  animation: app-modal-panel-enter .26s cubic-bezier(.2,.8,.2,1) both;
+}
+.is-closing { pointer-events: none !important; animation: app-modal-backdrop-exit .18s ease both !important; }
+.is-closing > .quick-order-modal, .is-closing > .edit-modal,
+.is-closing > .order-view-modal, .is-closing > .logout-modal,
+.is-closing > .command-modal, .is-closing > .professional-confirm-modal {
+  animation: app-modal-panel-exit .18s ease both !important;
+}
 .table-container tbody tr, .team-table tbody tr, .sales-table tbody tr { transition: background-color .16s ease; }
 .skeleton-block { color: transparent !important; border-radius: 8px; background: linear-gradient(100deg,var(--bg-card) 25%,var(--bg-hover) 45%,var(--bg-card) 65%); background-size: 220% 100%; animation: app-skeleton-shimmer 1.25s ease-in-out infinite; }
 @media (max-width: 560px) { .global-notice-layer { padding: 16px; } .global-notice { grid-template-columns: 40px minmax(0,1fr) 32px; gap: 11px; padding: 16px; border-radius: 17px; } .global-notice-icon { width: 40px; height: 40px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-  /* Keep short user initiated feedback, even when ambient motion is reduced. */
-  .click-feedback { animation: app-click-feedback .26s ease-out 1 both !important; animation-duration: .26s !important; }
-  button, a[href], [role="button"], select, summary { transition-duration: .2s !important; }
-  .page.page-enter { animation-duration: .24s !important; }
-  .quick-order-modal-backdrop, .edit-modal-backdrop, .order-view-backdrop,
-  .logout-modal-backdrop, .command-backdrop, .professional-confirm-backdrop { animation-duration: .22s !important; }
+  .click-feedback, .page.page-enter, .quick-order-modal-backdrop,
+  .edit-modal-backdrop, .order-view-backdrop, .logout-modal-backdrop,
+  .command-backdrop, .professional-confirm-backdrop,
+  #adminBootLoading .boot-spinner { animation: none !important; }
   #adminBootLoading .boot-spinner { animation: app-boot-spin .8s linear infinite !important; }
 }
 
@@ -509,3 +528,27 @@ html[data-theme="light"] .sales-table td:nth-child(1),
 html[data-theme="light"] .sales-table td:nth-child(2) { background: #fff !important; color: var(--text) !important; }
 html[data-theme="light"] .sales-table tbody tr:hover td:nth-child(1),
 html[data-theme="light"] .sales-table tbody tr:hover td:nth-child(2) { background: #f7f8fa !important; }
+
+/* Reduced motion must also override later, component-specific interaction rules. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .click-feedback, .page.page-enter, .quick-order-modal-backdrop,
+  .edit-modal-backdrop, .order-view-backdrop, .logout-modal-backdrop,
+  .command-backdrop, .professional-confirm-backdrop,
+  #adminBootLoading .boot-spinner { animation: none !important; }
+  #adminBootLoading .boot-spinner { animation: app-boot-spin .8s linear infinite !important; }
+}
+
+/* Neutralize fixed dark-only components when the workspace is in light mode. */
+html[data-theme="light"] body:not(.login-screen) .route-card,
+html[data-theme="light"] body:not(.login-screen) .command-modal,
+html[data-theme="light"] body:not(.login-screen) .command-head button,
+html[data-theme="light"] body:not(.login-screen) .command-modal > input,
+html[data-theme="light"] body:not(.login-screen) .command-result,
+html[data-theme="light"] body:not(.login-screen) .order-tags span {
+  background: var(--bg-card) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+html[data-theme="light"] body:not(.login-screen) .command-result:hover { background: var(--bg-hover) !important; }
+html[data-theme="light"] body:not(.login-screen) .route-orders span { color: #355c91 !important; background: #edf3fb !important; }
