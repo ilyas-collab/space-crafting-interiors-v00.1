@@ -172,7 +172,7 @@ const createOrderMessage = document.getElementById("createOrderMessage");
 
 function updateHeaderClock(){
     const target = document.querySelector('#navbarDateTime span');
-    if(target) target.textContent = new Date().toLocaleString([], { weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit', hour12:true });
+    if(target) target.textContent = formatDateTimeValue(new Date(), {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true,timeZoneName:'short'});
 }
 updateHeaderClock();
 setInterval(updateHeaderClock, 60000);
@@ -195,6 +195,34 @@ function formatLocaleOptions(){
     const options={};
     if(profile.timeZone&&profile.timeZone!=='system')options.timeZone=profile.timeZone;
     return {locale:profile.dateFormat==='dmy'?'en-GB':profile.dateFormat==='mdy'?'en-US':profile.dateFormat==='ymd'?'sv-SE':undefined,options};
+}
+function formatDateValue(value, extraOptions={}){
+    if(!value)return 'Not set';
+    const dateOnly=typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value);
+    const date=new Date(dateOnly?`${value}T12:00:00Z`:value);
+    if(Number.isNaN(date.getTime()))return String(value);
+    const {locale,options}=formatLocaleOptions();
+    if(dateOnly)options.timeZone='UTC';
+    try{return date.toLocaleDateString(locale,{...options,...extraOptions});}
+    catch{return date.toLocaleDateString(undefined,extraOptions);}
+}
+function formatDateTimeValue(value, extraOptions={}){
+    const date=new Date(value);
+    if(Number.isNaN(date.getTime()))return 'Unknown time';
+    const {locale,options}=formatLocaleOptions();
+    try{return date.toLocaleString(locale,{...options,...extraOptions});}
+    catch{return date.toLocaleString(undefined,extraOptions);}
+}
+function dateKeyInAppZone(value){
+    if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
+    const date=new Date(value||'');
+    if(Number.isNaN(date.getTime()))return '';
+    const {options}=formatLocaleOptions();
+    try{
+        const parts=new Intl.DateTimeFormat('en-CA',{...options,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+        const part=Object.fromEntries(parts.filter(item=>item.type!=='literal').map(item=>[item.type,item.value]));
+        return `${part.year}-${part.month}-${part.day}`;
+    }catch{return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;}
 }
 function formatOrderDateTime(value){
     const date=new Date(value||0);
@@ -263,7 +291,7 @@ function appendStatusHistory(history, status, reason=''){
     safe.push({status, at:new Date().toISOString(), reason:reason||'', actorUid:currentUid(), actorName:window.currentProfile?.name||auth.currentUser?.email||'Staff'});
     return safe.slice(-30);
 }
-function formatHistoryDate(value){ const d=new Date(value||''); if(Number.isNaN(d.getTime()))return 'Unknown time'; const {locale,options}=formatLocaleOptions(); try{return d.toLocaleString(locale,{...options,dateStyle:'medium',timeStyle:'short',hour12:true});}catch{return d.toLocaleString([], {dateStyle:'medium',timeStyle:'short',hour12:true});} }
+function formatHistoryDate(value){ return formatDateTimeValue(value,{dateStyle:'medium',timeStyle:'short',hour12:true}); }
 function isOverdue(order){
     if(!order || ['Delivered','Cancelled'].includes(order.status)) return false;
     const raw=order.expectedDeliveryDateTime; if(!raw) return false;
@@ -271,9 +299,9 @@ function isOverdue(order){
     if(typeof raw==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(raw))d.setHours(23,59,59,999);
     return d.getTime()<Date.now();
 }
-function dateKey(value){ const d=new Date(value||''); return Number.isNaN(d.getTime())?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function dateKey(value){ return dateKeyInAppZone(value); }
 function isSameDay(value, target){ return dateKey(value)===dateKey(target); }
-function isThisWeek(value){ const d=new Date(value||''); if(Number.isNaN(d.getTime())) return false; const now=new Date(); const start=new Date(now); const day=(start.getDay()+6)%7; start.setDate(start.getDate()-day); start.setHours(0,0,0,0); const end=new Date(start); end.setDate(end.getDate()+7); return d>=start && d<end; }
+function isThisWeek(value){ const key=dateKeyInAppZone(value),today=dateKeyInAppZone(new Date());if(!key||!today)return false;const [y,m,d]=today.split('-').map(Number),start=new Date(Date.UTC(y,m-1,d,12)),day=(start.getUTCDay()+6)%7;start.setUTCDate(start.getUTCDate()-day);const valueDate=new Date(`${key}T12:00:00Z`);return valueDate>=start&&valueDate<new Date(start.getTime()+7*86400000); }
 
 function setDefaultOrderDates(){
     const bookingInput = document.getElementById('bookingDateTime');
@@ -478,7 +506,7 @@ if (createOrderBtn) createOrderBtn.addEventListener('click', async () => {
         const orderId=generateOrderID();
 
         const createdAt = new Date().toISOString();
-        const updated = new Date().toLocaleString([], {hour:'numeric',minute:'2-digit',hour12:true});
+        const updated = formatDateTimeValue(new Date(), {hour:'numeric',minute:'2-digit',hour12:true});
 
         const selectedManagerUid=document.getElementById('orderManagerSelect').value;
         const selectedLeaderUid=document.getElementById('orderTeamLeaderSelect').value;
@@ -989,7 +1017,7 @@ function openEditOrder(order){
                 commissionRate:Number(order.commissionRate??window.currentProfile?.commissionRate??0),
                 commissionAmount:Number(totalAmount||0)*Number(order.commissionRate??window.currentProfile?.commissionRate??0)/100,
                 commissionEligible:status==='Delivered',
-                updated: new Date().toLocaleString([], {hour:'numeric',minute:'2-digit',hour12:true})
+                updated: formatDateTimeValue(new Date(), {hour:'numeric',minute:'2-digit',hour12:true})
             };
             const trackedFields=[['Customer name','customer'],['Phone','phone'],['Address','address'],['Floor','floorNumber'],['Product details','productDetails'],['Delivery date','expectedDeliveryDateTime'],['Total price','totalAmount'],['Order status','status'],['Payment method','paymentMethod'],['Manager','managerUid'],['Team Leader','leaderUid'],['Member','assignedTo']];
             const changedFields=trackedFields.filter(([,key])=>String(order[key]??'')!==String(updatedOrder[key]??'')).map(([label])=>label);
@@ -1177,7 +1205,7 @@ function renderRecentActivity(orders){
     list.innerHTML=recent.map(({order,date})=>{
         const icon=order.status==='Delivered'?'fa-circle-check':order.status==='Cancelled'?'fa-circle-xmark':order.status==='Dispatched'||order.status==='Out for Delivery'?'fa-truck-fast':'fa-clipboard-list';
         const title=`${order.customer||'Customer'} · ${order.id||'Order'}`;
-        const details=`Current status: ${normalizeOrderStatus(order.status)} · ${date.toLocaleString([], {dateStyle:'medium',timeStyle:'short',hour12:true})}`;
+        const details=`Current status: ${normalizeOrderStatus(order.status)} · ${formatDateTimeValue(date,{dateStyle:'medium',timeStyle:'short',hour12:true})}`;
         return `<li><button class="activity-order" type="button" data-activity-order="${escapeHtml(order.id||'')}" aria-label="Open order ${escapeHtml(order.id||'')}"><i class="fa-solid ${icon}" aria-hidden="true"></i><span><strong>${escapeHtml(title)}</strong><small>${escapeHtml(details)}</small></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button></li>`;
     }).join('');
     list.querySelectorAll('[data-activity-order]').forEach(button=>button.addEventListener('click',()=>{
@@ -1223,13 +1251,14 @@ function updateDashboardCharts(orders, periodDays = 7){
         dashboardCharts[key] = new Chart(canvas, config);
     };
     const rangeDays=Math.max(1,Number(periodDays)||7);
-    const rangeDates=Array.from({length:rangeDays},(_,index)=>{const day=new Date();day.setHours(0,0,0,0);day.setDate(day.getDate()-rangeDays+index+1);return day;});
-    const days=rangeDates.map(day=>rangeDays===7?day.toLocaleDateString(undefined,{weekday:'short'}):day.toLocaleDateString(undefined,{month:'numeric',day:'numeric'}));
-    const weekly = rangeDates.map(day => orders.filter(order => new Date(order.bookingDateTime || order.createdAt || order.updated || 0).toDateString() === day.toDateString()).length);
+    const todayKey=dateKeyInAppZone(new Date()),[todayYear,todayMonth,todayDay]=todayKey.split('-').map(Number);
+    const rangeDates=Array.from({length:rangeDays},(_,index)=>new Date(Date.UTC(todayYear,todayMonth-1,todayDay-rangeDays+index+1,12)));
+    const days=rangeDates.map(day=>rangeDays===7?formatDateValue(day,{weekday:'short'}):formatDateValue(day,{month:'numeric',day:'numeric'}));
+    const weekly = rangeDates.map(day => orders.filter(order => dateKeyInAppZone(order.bookingDateTime || order.createdAt || order.updated) === dateKeyInAppZone(day)).length);
     const weeklyEmpty=setEmptyState('weekly','weeklyOrdersChart',weekly.every(value=>value===0));
     if(chartAvailable&&!weeklyEmpty) createOrUpdate('weekly', 'weeklyOrdersChart', { type:'line', data:{ labels:days, datasets:[{ label:'Orders', data:weekly, borderColor:'#3B82F6', backgroundColor:'rgba(59,130,246,.14)', fill:true, tension:.42, pointRadius:3, pointBackgroundColor:'#3B82F6' }] }, options:baseOptions });
     const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    const monthly = months.map((_, index) => orders.filter(order => new Date(order.bookingDateTime || order.createdAt || 0).getMonth() === index).reduce((sum, order) => sum + (Number(order.totalAmount) || 0), 0));
+    const monthly = months.map((_, index) => orders.filter(order => Number(dateKeyInAppZone(order.bookingDateTime || order.createdAt || 0).slice(5,7)) === index+1).reduce((sum, order) => sum + (Number(order.totalAmount) || 0), 0));
     const revenueEmpty=setEmptyState('revenue','monthlyRevenueChart',monthly.every(value=>value===0));
     if(chartAvailable&&!revenueEmpty) createOrUpdate('revenue', 'monthlyRevenueChart', { type:'bar', data:{ labels:months, datasets:[{ label:`Revenue (${window.businessSettings?.currency||'GBP'})`, data:monthly, backgroundColor:'rgba(16,185,129,.72)', borderRadius:6, borderSkipped:false }] }, options:baseOptions });
     const statusLabels = STATUS_SEQUENCE;
@@ -1762,6 +1791,7 @@ onAuthStateChanged(auth, async (user)=>{
   try{
     const profile=await loadCurrentProfile();
     window.__adminProfileReady = true;
+    updateHeaderClock();
     if(profile && profile.active===false){
       document.body.innerHTML=`<div style="min-height:100vh;display:grid;place-items:center;background:#0F172A;color:#F8FAFC;font-family:Inter,sans-serif;padding:24px;text-align:center"><div style="max-width:520px;background:#1E293B;border:1px solid #334155;border-radius:18px;padding:28px"><h2>Account deactivated</h2><p style="color:#94A3B8;line-height:1.6">Your team account is currently inactive. Please contact the administrator to restore access.</p><button onclick="location.href='login.html'" style="margin-top:16px;padding:11px 16px;border:0;border-radius:9px;background:#EF4444;color:#fff;font-weight:700;cursor:pointer">Back to Login</button></div></div>`;
       return;
@@ -1797,20 +1827,16 @@ function salesDateValue(order, field){
 }
 function salesMonthKey(order){
     const raw = salesDateValue(order, 'bookingDateTime');
-    const d = new Date(raw || '');
-    if(Number.isNaN(d.getTime())) return 'Unknown';
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const key=dateKeyInAppZone(raw);
+    return key?key.slice(0,7):'Unknown';
 }
 function salesMonthLabel(key){
     if(key === 'Unknown') return 'Unknown Date';
     const [year, month] = key.split('-').map(Number);
-    return new Date(year, month-1, 1).toLocaleDateString(undefined,{month:'long',year:'numeric'});
+    return formatDateValue(new Date(Date.UTC(year,month-1,1,12)),{month:'long',year:'numeric'});
 }
 function salesDisplayDate(value){
-    if(!value) return 'Not set';
-    const d = new Date(value);
-    if(Number.isNaN(d.getTime())) return String(value);
-    return d.toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'});
+    return formatDateValue(value,{day:'2-digit',month:'short',year:'numeric'});
 }
 function salesStatusClass(status){
     if(status === 'Delivered') return 'delivered';
@@ -1928,7 +1954,7 @@ function downloadSalesWorkbook(orders, selectedKey, allMonths){
     const keys=Object.keys(groups).sort((a,b)=>b.localeCompare(a));
     if(!keys.length){ showAdminToast('There are no orders to export yet.','error'); return; }
     try{if(allMonths){
-        const summaryRows=[['SPACE CRAFTING INTERIORS Ã¢â‚¬â€ SALES SUMMARY'],['Generated',new Date().toLocaleString([], {hour:'numeric',minute:'2-digit',hour12:true})],['Month','Orders','Delivered','Cancelled',`Revenue (${businessCurrencySymbol()})`,`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`]];
+        const summaryRows=[['SPACE CRAFTING INTERIORS Ã¢â‚¬â€ SALES SUMMARY'],['Generated',formatDateTimeValue(new Date(),{hour:'numeric',minute:'2-digit',hour12:true})],['Month','Orders','Delivered','Cancelled',`Revenue (${businessCurrencySymbol()})`,`Paid (${businessCurrencySymbol()})`,`Balance Due (${businessCurrencySymbol()})`]];
         keys.forEach(key=>{const items=groups[key];summaryRows.push([salesMonthLabel(key),items.length,items.filter(o=>o.status==='Delivered').length,items.filter(o=>o.status==='Cancelled').length,items.reduce((s,o)=>s+(Number(o.totalAmount)||0),0),items.reduce((s,o)=>s+(Number(o.paidAmount)||0),0),items.reduce((s,o)=>s+calculateBalance(o),0)]);});
         const summary=XLSX.utils.aoa_to_sheet(summaryRows); summary['!cols']=[{wch:24},{wch:12},{wch:14},{wch:14},{wch:15},{wch:15},{wch:18}]; summary['!freeze']={xSplit:0,ySplit:3}; summary['A1'].s={font:{bold:true,color:'FFFFFF',sz:16},fill:{fgColor:{rgb:'1D4ED8'}}}; summary['A3'].s={font:{bold:true,color:'FFFFFF'},fill:{fgColor:{rgb:'0F172A'}}}; XLSX.utils.book_append_sheet(wb,summary,'Sales Summary');
         keys.forEach(key=>XLSX.utils.book_append_sheet(wb,buildSalesSheet(groups[key],salesMonthLabel(key)),safeSheetName(salesMonthLabel(key))));
@@ -1972,7 +1998,7 @@ function renderDeliveryCalendar(orders){
     if(!cal||!title) return;
     if(!window._calendarDate) window._calendarDate=new Date();
     const base=new Date(window._calendarDate); base.setDate(1);
-    title.textContent=base.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+    const titleDate=new Date(base);titleDate.setDate(15);title.textContent=formatDateValue(titleDate,{month:'long',year:'numeric'});
     const firstDay=(base.getDay()+6)%7; const daysInMonth=new Date(base.getFullYear(),base.getMonth()+1,0).getDate();
     const prevDays=new Date(base.getFullYear(),base.getMonth(),0).getDate(); const total=Math.ceil((firstDay+daysInMonth)/7)*7;
     const weekdays=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -2174,7 +2200,7 @@ function renderTeamPage(){
         users.sort((a,b)=>String(a.name||a.email).localeCompare(String(b.name||b.email)));
         body.innerHTML=users.length?users.map(user=>{
             const role=user.role==='admin'?'Administrator':user.role==='manager'&&Number(user.hierarchyVersion||0)>=2?'Manager':(user.role==='team_leader'||user.role==='manager')?'Team Leader':'Member';
-            return `<tr><td><strong>${escapeHtml(user.name||role)}</strong><small>${escapeHtml(user.email||'')}</small><small>Manager: ${escapeHtml(staffByUid.get(user.managerUid||user.teamId)?.name||'â€”')} · Leader: ${escapeHtml(staffByUid.get(user.leaderUid)?.name||'â€”')}</small></td><td><span class="team-role">${role}</span></td><td><span class="team-status ${user.active===false?'off':'on'}">${user.active===false?'Inactive':'Active'}</span></td><td>${escapeHtml(user.createdAt?new Date(user.createdAt).toLocaleDateString():'Ã¢â‚¬â€')}</td><td class="team-actions"><button type="button" title="Edit name" data-edit-user="${escapeHtml(user.uid)}"><i class="fa-solid fa-pen"></i></button><button type="button" title="Send password reset" data-reset-user="${escapeHtml(user.email||'')}"><i class="fa-solid fa-key"></i></button><button type="button" title="${user.active===false?'Activate':'Deactivate'} account" data-toggle-user="${escapeHtml(user.uid)}" data-active="${user.active===false?'false':'true'}"><i class="fa-solid fa-${user.active===false?'user-check':'user-slash'}"></i></button><button type="button" title="Remove account" data-delete-user="${escapeHtml(user.uid)}"><i class="fa-solid fa-trash"></i></button></td></tr>`;
+            return `<tr><td><strong>${escapeHtml(user.name||role)}</strong><small>${escapeHtml(user.email||'')}</small><small>Manager: ${escapeHtml(staffByUid.get(user.managerUid||user.teamId)?.name||'â€”')} · Leader: ${escapeHtml(staffByUid.get(user.leaderUid)?.name||'â€”')}</small></td><td><span class="team-role">${role}</span></td><td><span class="team-status ${user.active===false?'off':'on'}">${user.active===false?'Inactive':'Active'}</span></td><td>${escapeHtml(user.createdAt?formatDateValue(user.createdAt):'Ã¢â‚¬â€')}</td><td class="team-actions"><button type="button" title="Edit name" data-edit-user="${escapeHtml(user.uid)}"><i class="fa-solid fa-pen"></i></button><button type="button" title="Send password reset" data-reset-user="${escapeHtml(user.email||'')}"><i class="fa-solid fa-key"></i></button><button type="button" title="${user.active===false?'Activate':'Deactivate'} account" data-toggle-user="${escapeHtml(user.uid)}" data-active="${user.active===false?'false':'true'}"><i class="fa-solid fa-${user.active===false?'user-check':'user-slash'}"></i></button><button type="button" title="Remove account" data-delete-user="${escapeHtml(user.uid)}"><i class="fa-solid fa-trash"></i></button></td></tr>`;
         }).join(''):'<tr><td colspan="5" class="team-empty">No accounts found. Create the first one above.</td></tr>';
         body.querySelectorAll('.team-actions').forEach(cell=>{const target=users.find(item=>item.uid===cell.querySelector('[data-edit-user]')?.dataset.editUser);if(!canManageStaffAccount(target))cell.innerHTML='<span class="team-readonly">View only</span>';});
 
@@ -2410,7 +2436,7 @@ function renderSettingsPage(){
           await setupOrderAssignments();
         }
         localStorage.setItem(`theme:${currentUid()}`,nextTheme);
-        applyRoleUI();applyThemePreference(nextTheme);renderOrders(window._orders||[]);message.textContent='';showAdminToast('Profile and preferences saved.','success',{title:'Profile saved'});
+        applyRoleUI();applyThemePreference(nextTheme);updateHeaderClock();renderOrders(window._orders||[]);renderDeliveryCalendar(window._orders||[]);updateDashboardCharts(window._orders||[]);message.textContent='';showAdminToast('Profile and preferences saved.','success',{title:'Profile saved'});
       }catch(error){message.textContent='';showAdminToast(error.message||'Could not save profile.','error',{title:'Profile not saved'});}
       finally{button.disabled=false;button.innerHTML='<i class="fa-solid fa-floppy-disk"></i> Save profile';}
     });
@@ -2565,7 +2591,7 @@ function renderBackupReminderStatus(){
     const days=Number(localStorage.getItem('sciBackupReminderDays')||7);
     if(!last){status.textContent=`Reminder: download a database snapshot every ${days} days. No successful download is recorded in this browser yet.`;return;}
     const due=new Date(new Date(last).getTime()+days*86400000);
-    status.textContent=Date.now()>=due.getTime()?`Backup reminder due. Last downloaded ${new Date(last).toLocaleDateString()}.`:`Next backup reminder: ${due.toLocaleDateString()} (last downloaded ${new Date(last).toLocaleDateString()}).`;
+    status.textContent=Date.now()>=due.getTime()?`Backup reminder due. Last downloaded ${formatDateValue(last)}.`:`Next backup reminder: ${formatDateValue(due)} (last downloaded ${formatDateValue(last)}).`;
 }
 function initBackupReminder(){
     const select=document.getElementById('backupReminderDays'),save=document.getElementById('saveBackupReminder');
