@@ -6,6 +6,18 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+(function(){
+  try{
+    const apiKey='AIzaSyAbjpkt-Yqj1KBVX_T46Sdv_sGfgEcxzeo';
+    const firebaseUser=JSON.parse(localStorage.getItem(`firebase:authUser:${apiKey}:[DEFAULT]`)||'null');
+    const preference=(firebaseUser?.uid?localStorage.getItem(`theme:${firebaseUser.uid}`):null)||localStorage.getItem('sci-theme-preference')||'dark';
+    const mode=preference==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):preference;
+    document.documentElement.dataset.theme=mode==='light'?'light':'dark';
+    document.documentElement.dataset.themePreference=['light','dark','system'].includes(preference)?preference:'dark';
+  }catch(error){document.documentElement.dataset.theme='dark';}
+})();
+</script>
 
 <title>Space Crafting Interiors | Management Center</title>
 
@@ -1738,7 +1750,7 @@ body.modal-open{overflow:hidden}
 .command-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.75);backdrop-filter:blur(10px);display:grid;place-items:start center;padding-top:10vh}.command-modal{width:min(680px,calc(100% - 28px));background:#111827;border:1px solid #334155;border-radius:18px;box-shadow:0 30px 90px rgba(0,0,0,.5);overflow:hidden}.command-head{display:flex;justify-content:space-between;padding:14px 16px;color:#60A5FA;font-size:12px;font-weight:800}.command-head button{border:1px solid #334155;background:#0F172A;color:#94A3B8;border-radius:7px;padding:4px 7px}.command-modal>input{width:100%;border:0;border-top:1px solid #334155;border-bottom:1px solid #334155;background:#0F172A;color:#fff;padding:17px;font-size:16px;outline:none}.command-result{display:flex;flex-direction:column;align-items:flex-start;width:100%;border:0;border-bottom:1px solid #243244;border-radius:0;padding:13px 16px;background:transparent}.command-result:hover{background:#1E293B}.command-result small{color:#94A3B8;margin-top:4px}
 @media(max-width:760px){.hub-toolbar{grid-template-columns:1fr;display:grid}.hub-toolbar input{min-width:0;width:100%}.crm-grid{grid-template-columns:1fr}.crm-stats{grid-template-columns:repeat(3,1fr)} }
 </style>
-<style>.order-tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.order-tags span{font-size:9px;font-weight:800;padding:4px 7px;border-radius:999px;background:rgba(139,92,246,.14);color:#C4B5FD;border:1px solid rgba(139,92,246,.25)}</style><style>.route-planner{margin-top:18px}.capacity-control{display:flex;align-items:end;gap:8px}.capacity-control label{font-size:10px;color:var(--muted);display:block}.capacity-control input{width:80px;height:38px;border:1px solid var(--border);border-radius:9px;background:var(--bg-main);color:var(--text);padding:0 8px}.route-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.route-card{padding:14px;border:1px solid var(--border);border-radius:14px;background:rgba(15,23,42,.5)}.route-card>div:first-child{display:flex;justify-content:space-between;gap:10px}.route-card strong{font-size:15px}.route-card small{color:var(--muted);font-size:10px}.route-orders{display:flex;flex-wrap:wrap;gap:5px;margin-top:11px}.route-orders span{font-size:9px;padding:5px 7px;border-radius:999px;background:rgba(59,130,246,.1);color:#93C5FD;border:1px solid rgba(59,130,246,.18)}@media(max-width:760px){.route-groups{grid-template-columns:1fr}.capacity-control{justify-content:flex-start}}</style><link rel="stylesheet" href="css/theme.css?v=8">
+<style>.order-tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.order-tags span{font-size:9px;font-weight:800;padding:4px 7px;border-radius:999px;background:rgba(139,92,246,.14);color:#C4B5FD;border:1px solid rgba(139,92,246,.25)}</style><style>.route-planner{margin-top:18px}.capacity-control{display:flex;align-items:end;gap:8px}.capacity-control label{font-size:10px;color:var(--muted);display:block}.capacity-control input{width:80px;height:38px;border:1px solid var(--border);border-radius:9px;background:var(--bg-main);color:var(--text);padding:0 8px}.route-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.route-card{padding:14px;border:1px solid var(--border);border-radius:14px;background:rgba(15,23,42,.5)}.route-card>div:first-child{display:flex;justify-content:space-between;gap:10px}.route-card strong{font-size:15px}.route-card small{color:var(--muted);font-size:10px}.route-orders{display:flex;flex-wrap:wrap;gap:5px;margin-top:11px}.route-orders span{font-size:9px;padding:5px 7px;border-radius:999px;background:rgba(59,130,246,.1);color:#93C5FD;border:1px solid rgba(59,130,246,.18)}@media(max-width:760px){.route-groups{grid-template-columns:1fr}.capacity-control{justify-content:flex-start}}</style><link rel="stylesheet" href="css/theme.css?v=14">
 <style>
 .create-order-form{grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;}
 .create-order-form label[for],.create-order-form > input,.create-order-form > select,.create-order-form > textarea{grid-column:auto!important;grid-row:auto!important;min-width:0;}
@@ -1773,7 +1785,7 @@ body.role-pending>aside,body.role-pending>main{visibility:hidden}
 #adminBootLoading .boot-card{display:grid;justify-items:center;gap:13px;padding:28px 34px;border:1px solid rgba(148,163,184,.18);border-radius:20px;background:rgba(15,23,42,.82);box-shadow:0 24px 70px rgba(0,0,0,.3);color:#e2e8f0;font:600 14px/1.5 Inter,system-ui,sans-serif}
 #adminBootLoading .boot-spinner{width:34px;height:34px;border:3px solid rgba(96,165,250,.2);border-top-color:#60a5fa;border-right-color:#a78bfa;border-radius:50%;animation:app-boot-spin .8s linear infinite}
 @keyframes app-boot-spin{to{transform:rotate(360deg)}}
-.page.active-page,main .page.active{animation:app-page-enter .22s ease both}
+.page.active-page,main .page.active{animation:app-page-enter .32s cubic-bezier(.2,.8,.2,1) both}
 @keyframes app-page-enter{from{opacity:.45;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){#appProgress,#adminBootLoading,.page.active-page,main .page.active{animation:none!important;transition:none!important}#appProgress span{animation:none!important}}
 </style>
@@ -2433,9 +2445,9 @@ Browse customer records and jump to order history.
       <div class="sales-scroll-hint"><i class="fa-solid fa-arrows-left-right"></i> Swipe or scroll horizontally to see every sales detail</div>
       <table class="sales-table">
         <thead>
-          <tr><th>#</th><th>Order ID</th><th>Customer Name</th><th>Phone</th><th>Address</th><th>Floor</th><th>Postcode</th><th>Product Details</th><th>Booking Date</th><th>Delivery Date</th><th>Manager</th><th>Team Leader</th><th>Member</th><th>Status</th><th>Total</th><th>Payment Method</th><th>Payment Status</th><th>Paid</th><th>Balance Due</th><th>Cancellation</th></tr>
+          <tr><th>#</th><th>Order ID</th><th>Customer Name</th><th>Phone</th><th>Address</th><th>Floor</th><th>Postcode</th><th>Product Details</th><th>Booking Date</th><th>Delivery Date</th><th>Manager</th><th>Team Leader</th><th>Member</th><th>Status</th><th>Total</th><th>Payment Method</th><th>Paid</th><th>Balance Due</th><th>Cancellation</th></tr>
         </thead>
-        <tbody id="salesSheetBody"><tr><td colspan="20" class="sales-empty">Loading sales...</td></tr></tbody>
+        <tbody id="salesSheetBody"><tr><td colspan="19" class="sales-empty">Loading sales...</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -2603,7 +2615,7 @@ Configure admin settings and save preferences locally.
 @media(max-width:680px){.edit-modal-backdrop{align-items:flex-start;padding:10px}.edit-modal{width:100%;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);padding:17px;border-radius:17px}.edit-modal-header{align-items:flex-start;gap:10px}.edit-modal-header h2{font-size:16px}.edit-grid{grid-template-columns:minmax(0,1fr);gap:13px}.edit-grid .full-width{grid-column:auto}}
 </style>
 <style id="open-orders-card-polish">.ops-order-link{width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer}.ops-order-link:hover{border-color:rgba(214,182,111,.48);background:rgba(214,182,111,.08)}.ops-order-link:focus-visible{outline:2px solid #D6B66F;outline-offset:2px}.ops-order-link>span:first-child{min-width:0;overflow:hidden}.ops-order-link strong,.ops-order-link small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style>
-<script type="module" src="js/admin.js?v=43" onerror="window.__showAdminBootError('The management page could not finish loading. Please refresh and try again.');"></script>
+<script type="module" src="js/admin.js?v=48" onerror="window.__showAdminBootError('The management page could not finish loading. Please refresh and try again.');"></script>
 <script type="module" src="js/business_hub.js?v=3"></script>
 
 <script type="module">
@@ -2658,9 +2670,9 @@ body.command-open{overflow:hidden;}
 .sales-table th:nth-child(14),.sales-table td:nth-child(14){width:115px}
 .sales-table th:nth-child(15),.sales-table td:nth-child(15){width:120px}
 .sales-table th:nth-child(16),.sales-table td:nth-child(16),.sales-table th:nth-child(17),.sales-table td:nth-child(17){width:150px}
-.sales-table th:nth-child(18),.sales-table td:nth-child(18){width:105px}
-.sales-table th:nth-child(19),.sales-table td:nth-child(19){width:125px}
-.sales-table th:nth-child(20),.sales-table td:nth-child(20){width:240px}
+.sales-table th:nth-child(17),.sales-table td:nth-child(17){width:105px}
+.sales-table th:nth-child(18),.sales-table td:nth-child(18){width:125px}
+.sales-table th:nth-child(19),.sales-table td:nth-child(19){width:240px}
 .sales-table .sales-number-cell,.sales-table .sales-money-cell{white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}
 .sales-table .sales-id{display:block;white-space:normal;overflow-wrap:anywhere;color:#C7D8F0;font-size:11px}
 .sales-table .sales-products-cell,.sales-table .sales-wrap-cell{white-space:pre-wrap;overflow-wrap:anywhere}
