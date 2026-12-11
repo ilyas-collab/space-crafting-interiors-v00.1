@@ -1367,8 +1367,15 @@ function updateDashboardCharts(orders, periodDays = 7){
             console.warn('Missing page container:', page+'Page');
             return;
         }
-        const routeLink=document.querySelector(`.menu a[data-page="${page}"]`);
-        if(routeLink?.closest('li')?.hidden||target.closest('[data-admin-only],[data-manager-only]')?.hidden)return;
+        const adminOnlyPages=new Set(['team','backup','recycle']);
+        if(adminOnlyPages.has(page)&&!isAdmin()){
+            showAdminToast('Administrator access is required to open this section.','error',{title:'Access restricted'});
+            return;
+        }
+        if(page==='audit'&&!isManager()){
+            showAdminToast('Manager or Administrator access is required to open Activity Log.','error',{title:'Access restricted'});
+            return;
+        }
         try{localStorage.setItem(`sci:last-page:${currentUid()}`,page);}catch(error){console.warn('Current section could not be saved:',error);}
         document.querySelectorAll('.menu li').forEach(li=>li.classList.remove('active'));
         const activeLink = document.querySelector(`.menu a[data-page="${page}"]`);
