@@ -439,7 +439,7 @@ cursor:pointer;
 
 
 
-.notification span:not([hidden]){position:absolute;right:-5px;top:-5px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;background:#ef5b65;border:2px solid var(--bg-main);border-radius:999px;color:#fff;font-size:9px;line-height:1;font-weight:800;animation:none}
+.notification span:not([hidden]){position:absolute;right:-5px;top:-5px;min-width:18px;width:auto;height:18px;padding:0 5px;display:grid;place-items:center;background:#D6B675;border:2px solid var(--bg-card);border-radius:999px;color:#182438;font-size:9px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;box-shadow:0 2px 7px rgba(0,0,0,.2);animation:none}
 .notification span[hidden]{display:none}
 
 
@@ -1352,7 +1352,7 @@ img,canvas,iframe{max-width:100%;}
 
 
 /* =========================================================
-   V13 â€” UNIFIED STICKY HEADER / BRAND ALIGNMENT
+   V13 - UNIFIED STICKY HEADER / BRAND ALIGNMENT
    Keeps the sidebar brand and main header on the exact same
    horizontal rhythm. Only the content scrolls; the header
    stays visible.
@@ -1579,7 +1579,7 @@ body.modal-open{overflow:hidden}
 .orange-icon{background:rgba(249,115,22,.14)!important;color:#fb923c!important;}
 .rescheduled-stat-card{border-color:rgba(249,115,22,.18)!important;}
 /* =========================================================
-   MOBILE MISSION CONTROL UI â€” FINAL
+   MOBILE MISSION CONTROL UI - FINAL
    Compact, touch-first dashboard for phone screens.
    ========================================================= */
 @media (max-width: 700px){
@@ -1926,7 +1926,7 @@ Customer records, team orders & sales management
   <button class="notification" id="notificationBtn" type="button" aria-label="Notifications" aria-expanded="false" aria-controls="notificationPanel"><i class="fa-regular fa-bell"></i><span id="notificationBadge" hidden></span></button>
   <div class="notification-panel" id="notificationPanel" hidden>
     <div class="notification-panel-header"><strong>Notifications</strong><button id="markNotificationsRead" type="button">Mark all read</button></div>
-    <div class="notification-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading order alertsâ€¦</div>
+    <div class="notification-empty"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Loading notifications...</div>
   </div>
   <div class="navbar-user"><div class="mini-avatar">MI</div><div><strong>Muhammad Ilyas</strong><small>Administrator</small></div></div>
 
@@ -2104,7 +2104,7 @@ Cancelled Orders
   <article class="chart-card"><div class="chart-heading"><div><span>Revenue</span><h2>Monthly Revenue</h2></div></div><div class="chart-wrap"><canvas id="monthlyRevenueChart"></canvas></div></article>
   <article class="chart-card"><div class="chart-heading"><div><span>Orders</span><h2>Status Overview</h2></div></div><div class="chart-wrap"><canvas id="statusChart"></canvas></div></article>
   <article class="chart-card"><div class="chart-heading"><div><span>Delivery</span><h2>Delivery Performance</h2></div></div><div class="chart-wrap"><canvas id="deliveryPerformanceChart"></canvas></div></article>
-  <article class="activity-card"><div class="chart-heading"><div><span>Order records</span><h2>Recent Activity</h2></div><span class="activity-live-indicator">Latest orders</span></div><ul class="activity-list" id="recentActivityList" aria-live="polite"><li class="activity-empty">Loading recent ordersâ€¦</li></ul></article>
+  <article class="activity-card"><div class="chart-heading"><div><span>Order records</span><h2>Recent Activity</h2></div><span class="activity-live-indicator">Latest orders</span></div><ul class="activity-list" id="recentActivityList" aria-live="polite"><li class="activity-empty">Loading recent orders...</li></ul></article>
 </section>
 
 
@@ -2413,11 +2413,13 @@ Browse customer records and jump to order history.
     <div>
       <div class="sales-eyebrow"><i class="fa-solid fa-chart-column"></i> Sales Management</div>
       <h2><i class="fa-solid fa-file-excel"></i> Monthly Sales Sheets</h2>
-      <p>Every order is automatically organised into its booking month. Download one month or the complete workbook as a professional Excel file.</p>
+      <p>Orders are grouped by booking month. Review the totals, then download a polished Excel workbook or print a landscape PDF sheet.</p>
     </div>
     <div class="sales-hero-actions">
-      <button id="downloadCurrentSalesBtn" class="sales-download-btn" type="button"><i class="fa-solid fa-download"></i> Download Month</button>
-      <button id="downloadAllSalesBtn" class="sales-download-btn secondary" type="button"><i class="fa-solid fa-file-excel"></i> Download All Months</button>
+      <button id="downloadCurrentSalesBtn" class="sales-download-btn" type="button"><i class="fa-solid fa-file-excel"></i> Excel · Month</button>
+      <button id="downloadCurrentSalesPdfBtn" class="sales-download-btn pdf" type="button"><i class="fa-solid fa-file-pdf"></i> PDF · Month</button>
+      <button id="downloadAllSalesBtn" class="sales-download-btn secondary" type="button"><i class="fa-solid fa-file-excel"></i> Excel · All Months</button>
+      <button id="downloadAllSalesPdfBtn" class="sales-download-btn secondary pdf" type="button"><i class="fa-solid fa-file-pdf"></i> PDF · All Months</button>
     </div>
   </div>
 
@@ -2430,6 +2432,9 @@ Browse customer records and jump to order history.
       <span class="sales-pill"><strong id="salesOrderCount">0</strong> Orders</span>
       <span class="sales-pill"><strong id="salesDeliveredCount">0</strong> Delivered</span>
       <span class="sales-pill"><strong id="salesCancelledCount">0</strong> Cancelled</span>
+      <span class="sales-pill sales-pill-money"><span>Total sales</span><strong id="salesRevenueTotal">—</strong></span>
+      <span class="sales-pill sales-pill-money"><span>Paid</span><strong id="salesPaidTotal">—</strong></span>
+      <span class="sales-pill sales-pill-money"><span>Balance due</span><strong id="salesBalanceTotal">—</strong></span>
     </div>
   </div>
 
@@ -2857,6 +2862,41 @@ html[data-theme="light"] body:not(.login-screen) .command-head button{background
   *,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important;scroll-timeline:none!important}
   #adminBootLoading .boot-spinner{animation:app-boot-spin .8s linear infinite!important}
 }
+</style>
+
+<style id="sales-sheet-polish">
+#salesPage .sales-hero h2 i{color:var(--gold)!important}
+#salesPage .sales-hero-actions{max-width:100%}
+#salesPage .sales-download-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:10px 14px;border:1px solid rgba(214,184,117,.36);border-radius:11px;background:var(--gold);color:#172235;box-shadow:none;font-size:12px;font-weight:750;transition:transform .18s ease,background-color .18s ease,border-color .18s ease}
+#salesPage .sales-download-btn:hover{transform:translateY(-1px);filter:none;background:#e2c783}
+#salesPage .sales-download-btn.secondary{background:var(--bg-card);color:var(--text);border-color:var(--border);box-shadow:none}
+#salesPage .sales-download-btn.secondary:hover{background:var(--bg-hover);border-color:var(--gold)}
+#salesPage .sales-download-btn.pdf{border-color:rgba(214,184,117,.36)}
+#salesPage .sales-download-btn i{color:inherit}
+#salesPage .sales-toolbar{align-items:center;background:var(--bg-card);border-color:var(--border);box-shadow:none}
+#salesPage .sales-summary-pills{gap:8px}
+#salesPage .sales-pill{background:var(--surface-raised);border-color:var(--border);color:var(--muted);font-variant-numeric:tabular-nums}
+#salesPage .sales-pill strong{color:var(--text)}
+#salesPage .sales-pill-money{display:grid;gap:3px;border-radius:11px;min-width:120px}
+#salesPage .sales-pill-money>span{font-size:9px;text-transform:uppercase;letter-spacing:.07em;font-weight:750}
+#salesPage .sales-pill-money>strong{font-size:13px;margin:0}
+#salesPage .sales-sheet-card{border-color:var(--border);border-radius:15px;box-shadow:var(--shadow-soft)}
+#salesPage .sales-sheet-head{background:var(--bg-card);border-color:var(--border)}
+#salesPage .sales-sheet-head h3{color:var(--text)}
+#salesPage .sales-live{color:var(--muted)}
+#salesPage .sales-table-wrap{scrollbar-color:var(--muted) var(--bg-main)}
+#salesPage .sales-table th{background:var(--surface-raised);color:var(--muted);border-color:var(--border)}
+#salesPage .sales-table td{color:var(--text);border-color:var(--border)}
+#salesPage .sales-table tbody tr:nth-child(even) td{background:rgba(148,163,184,.025)}
+#salesPage .sales-table tbody tr:hover td{background:rgba(214,184,117,.07)}
+#salesPage .sales-table th:nth-child(1),#salesPage .sales-table th:nth-child(2),#salesPage .sales-table td:nth-child(1),#salesPage .sales-table td:nth-child(2){background:var(--surface-raised);color:var(--text)}
+#salesPage .sales-table .sales-id{color:var(--gold)}
+#salesPage .sales-note{border-color:var(--border);background:var(--surface-raised)}
+#salesPage .sales-note i{color:var(--gold)}
+html[data-theme="light"] #salesPage .sales-table th:nth-child(1),html[data-theme="light"] #salesPage .sales-table th:nth-child(2){background:#eef2f6;color:#536174}
+html[data-theme="light"] #salesPage .sales-table td:nth-child(1),html[data-theme="light"] #salesPage .sales-table td:nth-child(2){background:#fff;color:var(--text)}
+@media(max-width:900px){#salesPage .sales-hero-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}#salesPage .sales-download-btn{min-width:0;white-space:normal}}
+@media(max-width:560px){#salesPage .sales-toolbar{padding:13px}#salesPage .sales-summary-pills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#salesPage .sales-pill-money{min-width:0}.sales-scroll-hint{color:var(--muted)!important;background:var(--surface-raised)!important}}
 </style>
 
 </body>
