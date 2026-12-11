@@ -266,7 +266,6 @@ function applyCurrencyDisplay(){
     Object.entries(labels).forEach(([id,text])=>{const label=document.querySelector(`label[for="${id}"]`);if(label)label.textContent=text;});
     const amountInput=document.getElementById('totalAmount');if(amountInput)amountInput.placeholder=`Amount in ${symbol}`;
     const paidInput=document.getElementById('paidAmount');if(paidInput)paidInput.placeholder=`Amount already paid (${symbol})`;
-    const itemsTotal=document.getElementById('orderItemsTotal');if(itemsTotal&&!document.getElementById('orderItemsList')?.textContent.trim())itemsTotal.textContent=formatAmount(0);
 }
 window.formatBusinessAmount=formatAmount;
 
@@ -400,40 +399,6 @@ async function deleteOrderEverywhere(orderId){
 }
 
 
-let draftOrderItems=[];
-let orderProductCatalogue=[];
-function orderItemsTotal(){return draftOrderItems.reduce((sum,p)=>sum+(Number(p.price)||0)*(Number(p.quantity)||1),0)}
-function renderOrderItems(){
- const list=document.getElementById('orderItemsList'), total=document.getElementById('orderItemsTotal'); if(!list)return;
- if(!draftOrderItems.length){list.innerHTML='<div style="padding:12px;text-align:center;color:var(--muted);font-size:12px">No products added yet. You can still enter a manual total below.</div>'}
- else list.innerHTML=draftOrderItems.map((p,i)=>`<div class="order-item-row" style="display:grid;grid-template-columns:minmax(0,1fr) 90px 110px 36px;gap:8px;align-items:center;margin-bottom:8px"><div><strong style="font-size:12px">${escapeHtml(p.name||p.sku||'Product')}</strong><small style="display:block;color:var(--muted)">${escapeHtml(p.sku||'')} · ${formatAmount(p.price)}</small></div><input type="number" min="1" step="1" value="${escapeHtml(p.quantity||1)}" data-item-qty="${i}" style="height:38px;width:100%;padding:0 9px;border-radius:9px;border:1px solid var(--border);background:var(--bg-main);color:var(--text)"><strong data-item-total>${formatAmount((Number(p.price)||0)*(Number(p.quantity)||1))}</strong><button type="button" class="btn" data-item-remove="${i}" style="width:36px;height:36px;padding:0;background:#7F1D1D"><i class="fa-solid fa-xmark"></i></button></div>`).join('');
- list.querySelectorAll('[data-item-qty]').forEach(el=>el.addEventListener('input',()=>{const item=draftOrderItems[Number(el.dataset.itemQty)];if(!item)return;item.quantity=Math.max(1,Number(el.value)||1);const row=el.closest('.order-item-row');if(row)row.querySelector('[data-item-total]').textContent=formatAmount((Number(item.price)||0)*item.quantity);syncBuilderTotal();if(total)total.textContent=formatAmount(orderItemsTotal());}));
- list.querySelectorAll('[data-item-remove]').forEach(el=>el.addEventListener('click',()=>{draftOrderItems.splice(Number(el.dataset.itemRemove),1);renderOrderItems();syncBuilderTotal()}));
- if(total) total.textContent=formatAmount(orderItemsTotal());
-}
-function syncBuilderTotal(){const amount=document.getElementById('totalAmount');if(draftOrderItems.length&&amount){amount.value=orderItemsTotal().toFixed(2);amount.readOnly=true;amount.title='Calculated from order items';}else if(amount){amount.readOnly=false;amount.title='';}}
-async function setupOrderItemsBuilder(){
- const add=document.getElementById('addOrderItemBtn'); if(!add||add.dataset.bound)return; add.dataset.bound='1';
- try{const snap=await getDocs(collection(db,'products'));orderProductCatalogue=[];snap.forEach(d=>{const p=d.data()||{};if(p.active!==false)orderProductCatalogue.push({id:d.id,...p})});}catch(e){console.warn('Product catalogue unavailable',e)}
- add.addEventListener('click',async()=>{if(!orderProductCatalogue.length){showAdminToast('No active products found. Add products in Products first.','error');return}const modal=document.createElement('div');modal.className='quick-order-modal-backdrop';modal.innerHTML=`<div class="quick-order-modal" style="max-width:460px"><div class="quick-order-modal-header"><h2><i class="fa-solid fa-box"></i> Add Product</h2><button class="quick-order-close" type="button"><i class="fa-solid fa-xmark"></i></button></div><div class="team-field"><label>Product</label><select id="pickProduct" style="width:100%;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--bg-main);color:var(--text);padding:0 10px">${orderProductCatalogue.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.sku||'')} - ${escapeHtml(p.name||'')} · ${formatAmount(p.sellingPrice)}</option>`).join('')}</select></div><div class="team-field"><label>Quantity</label><input id="pickQty" type="number" min="1" value="1"></div><button id="confirmAddProduct" class="btn" type="button"><i class="fa-solid fa-plus"></i> Add to Order</button></div>`;document.body.appendChild(modal);const close=()=>removeModalWithAnimation(modal);modal.querySelector('.quick-order-close').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};modal.querySelector('#confirmAddProduct').onclick=()=>{const p=orderProductCatalogue.find(x=>x.id===modal.querySelector('#pickProduct').value);const q=Math.max(1,Number(modal.querySelector('#pickQty').value)||1);if(!p)return;const existing=draftOrderItems.find(x=>x.productId===p.id);if(existing)existing.quantity+=q;else draftOrderItems.push({productId:p.id,sku:p.sku||'',name:p.name||'',price:Number(p.sellingPrice)||0,quantity:q});close();renderOrderItems();syncBuilderTotal()};});
- renderOrderItems();
-}
-
-async function adjustInventoryForOrder(order, direction= -1){
-    const items=Array.isArray(order?.products)?order.products:[];
-    if(!items.length) return;
-    try{
-        const snap=await getDocs(collection(db,'products'));
-        const catalogue={}; snap.forEach(d=>catalogue[d.id]={id:d.id,...d.data()});
-        for(const item of items){
-            const product=catalogue[item.productId]; if(!product) continue;
-            const qty=Math.max(1,Number(item.quantity)||1);
-            const next=Math.max(0,(Number(product.stock)||0)+(direction*qty));
-            await updateDoc(doc(db,'products',product.id),{stock:next,updatedAt:new Date().toISOString()});
-        }
-    }catch(e){console.warn('Inventory adjustment skipped:',e);}
-}
-
 async function upsertCustomerFromOrder(order){
     const ownerQuery=isAdmin()?getDocs(collection(db,'customers')):userRole()==='manager'?getDocs(query(collection(db,'customers'),where('teamId','==',order.teamId))):getDocs(query(collection(db,'customers'),where('createdBy','==',currentUid())));
     const snapshot=await ownerQuery;
@@ -485,9 +450,9 @@ if (createOrderBtn) createOrderBtn.addEventListener('click', async () => {
         const paidAmount = requestedPaymentStatus === 'Paid' && !Number(rawPaidAmount) ? (Number(totalAmount)||0) : rawPaidAmount;
         const paymentStatus = derivePaymentStatus(totalAmount, paidAmount, requestedPaymentStatus);
 
-        if(!customer || !phone || !address || !expectedDeliveryDateTime || totalAmount==='' || !Number.isFinite(Number(totalAmount)) || Number(totalAmount)<0 || (!productDetails && draftOrderItems.length===0)){
+        if(!customer || !phone || !address || !expectedDeliveryDateTime || !productDetails || totalAmount==='' || !Number.isFinite(Number(totalAmount)) || Number(totalAmount)<0){
             showAdminToast('Please enter customer details, delivery date, product details and total price.','error');
-            const firstMissing=[['customerName',customer],['phone',phone],['address',address],['expectedDeliveryDateTime',expectedDeliveryDateTime],['productDetails',productDetails||draftOrderItems.length],['totalAmount',totalAmount!==''&&Number.isFinite(Number(totalAmount))&&Number(totalAmount)>=0]] .find(([,value])=>!value)?.[0];
+            const firstMissing=[['customerName',customer],['phone',phone],['address',address],['expectedDeliveryDateTime',expectedDeliveryDateTime],['productDetails',productDetails],['totalAmount',totalAmount!==''&&Number.isFinite(Number(totalAmount))&&Number(totalAmount)>=0]].find(([,value])=>!value)?.[0];
             const field=firstMissing&&document.getElementById(firstMissing);field?.focus();field?.reportValidity?.();
             return;
         }
@@ -545,7 +510,7 @@ if (createOrderBtn) createOrderBtn.addEventListener('click', async () => {
             productDetails,
             postcode,
             tags: String(document.getElementById('orderTags')?.value || '').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).slice(0,10),
-            products: draftOrderItems.map(p=>({...p})),
+            products: [],
             notes,
             status,
             cancellationReason: status === 'Cancelled' ? statusReason : '',
@@ -575,7 +540,6 @@ if (createOrderBtn) createOrderBtn.addEventListener('click', async () => {
         // Full order stays private in /orders.
         orderSaveStep='saving order to Firestore';
         await setDoc(doc(db,'orders',orderId), privateOrder);
-        await adjustInventoryForOrder(privateOrder,-1);
         await writeAudit('Order created',orderId,{customer,totalAmount,status,assignedTo:privateOrder.assignedToName});
 
         if(createOrderMessage){
@@ -594,7 +558,6 @@ if (createOrderBtn) createOrderBtn.addEventListener('click', async () => {
         if(document.getElementById('productDetails')) document.getElementById('productDetails').value = '';
         if(document.getElementById('postcode')) document.getElementById('postcode').value = '';
         if(document.getElementById('orderTags')) document.getElementById('orderTags').value = '';
-        draftOrderItems=[]; renderOrderItems(); syncBuilderTotal();
         if(document.getElementById('notes')) document.getElementById('notes').value = '';
         if(document.getElementById('createCancellationReason')) document.getElementById('createCancellationReason').value = '';
         if(document.getElementById('createRescheduleDate')) document.getElementById('createRescheduleDate').value = '';
@@ -1430,9 +1393,6 @@ function updateDashboardCharts(orders, periodDays = 7){
             if(page === 'invoices'){
                 renderInvoicesPage(window._orders || []);
             }
-            if(page === 'products'){
-                renderProductsPage();
-            }
             if(page === 'sales'){
                 renderSalesPage(window._orders || []);
             }
@@ -1847,7 +1807,6 @@ onAuthStateChanged(auth, async (user)=>{
     }catch(error){console.warn('Last section could not be restored:',error);}
     applyOrderDefaults();
     await setupOrderAssignments();
-    await setupOrderItemsBuilder();
     loadOrders();
   }catch(e){
     console.error('Profile initialization failed',e);
@@ -2036,7 +1995,7 @@ function printSalesPdf(orders,selectedKey,allMonths){
         </section>`;
     }).join('');
     printWindow.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Space Crafting Interiors Sales ${allMonths?'All Months':escapeHtml(salesMonthLabel(months[0]))}</title><style>
-      *{box-sizing:border-box}body{margin:0;padding:16px;background:#eef2f6;color:#172235;font:10px/1.4 Inter,Arial,sans-serif}.month-sheet{max-width:1600px;margin:0 auto 24px;padding:22px;background:#fff;border:1px solid #dce3ed;border-radius:12px;box-shadow:0 10px 30px rgba(17,34,53,.08)}.report-header{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding-bottom:16px;border-bottom:2px solid #d6b875}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:9px;font-weight:800;color:#9a7834}.report-header h1{margin:4px 0;font-size:22px;line-height:1.2;color:#172235}.report-header p,.report-meta span{margin:0;color:#64748b}.report-meta{text-align:right}.report-meta strong,.report-meta span{display:block}.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0}.summary-grid>div{padding:9px 11px;border:1px solid #e1e7ef;border-radius:8px;background:#f8fafc}.summary-grid span,.summary-grid strong{display:block}.summary-grid span{color:#66758a;font-size:8px;text-transform:uppercase;letter-spacing:.07em;font-weight:700}.summary-grid strong{margin-top:3px;font-size:14px;color:#172235;font-variant-numeric:tabular-nums}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th{background:#172235;color:#fff;text-align:left;font-size:7px;text-transform:uppercase;letter-spacing:.03em}th,td{padding:5px 4px;border:1px solid #dfe5ec;vertical-align:top;overflow-wrap:anywhere}tbody tr:nth-child(even){background:#f8fafc}td:nth-child(1){text-align:center}td:nth-child(14){font-weight:700}.status{color:#365b92}.status.delivered{color:#14775d}.status.cancelled{color:#b83e4b}.status.active{color:#9a7023}tfoot{display:table-footer-group}tfoot td{background:#f0f3f7;font-weight:800}footer{margin-top:14px;padding-top:8px;border-top:1px solid #e1e7ef;color:#738197;font-size:8px;text-align:right}.page-break{break-before:page;page-break-before:always}@page{size:A3 landscape;margin:8mm}@media print{body{padding:0;background:#fff}.month-sheet{max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;break-inside:auto;page-break-inside:auto}tr{break-inside:avoid;page-break-inside:avoid}thead{display:table-header-group}tfoot{display:table-footer-group}footer{position:static}}
+      *{box-sizing:border-box}body{margin:0;padding:16px;background:#eef2f6;color:#172235;font:10px/1.4 Inter,Arial,sans-serif}.month-sheet{max-width:1600px;margin:0 auto 24px;padding:22px;background:#fff;border:1px solid #dce3ed;border-radius:12px;box-shadow:0 10px 30px rgba(17,34,53,.08)}.report-header{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding-bottom:16px;border-bottom:2px solid #d6b875}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:9px;font-weight:800;color:#9a7834}.report-header h1{margin:4px 0;font-size:22px;line-height:1.2;color:#172235}.report-header p,.report-meta span{margin:0;color:#64748b}.report-meta{text-align:right}.report-meta strong,.report-meta span{display:block}.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0}.summary-grid>div{padding:9px 11px;border:1px solid #e1e7ef;border-radius:8px;background:#f8fafc}.summary-grid span,.summary-grid strong{display:block}.summary-grid span{color:#66758a;font-size:8px;text-transform:uppercase;letter-spacing:.07em;font-weight:700}.summary-grid strong{margin-top:3px;font-size:14px;color:#172235;font-variant-numeric:tabular-nums}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th{background:#172235;color:#fff;text-align:left;font-size:7px;text-transform:uppercase;letter-spacing:.03em}th,td{padding:5px 4px;border:1px solid #dfe5ec;vertical-align:top;overflow-wrap:anywhere}tbody tr:nth-child(even){background:#f8fafc}td:nth-child(1){text-align:center}td:nth-child(12){font-weight:700}.status{color:#365b92}.status.delivered{color:#14775d}.status.cancelled{color:#b83e4b}.status.active{color:#9a7023}tfoot{display:table-footer-group}tfoot td{background:#f0f3f7;font-weight:800}footer{margin-top:14px;padding-top:8px;border-top:1px solid #e1e7ef;color:#738197;font-size:8px;text-align:right}.page-break{break-before:page;page-break-before:always}@page{size:A3 landscape;margin:8mm}@media print{body{padding:0;background:#fff}.month-sheet{max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;break-inside:auto;page-break-inside:auto}tr{break-inside:avoid;page-break-inside:avoid}thead{display:table-header-group}tfoot{display:table-footer-group}footer{position:static}}
       @media(max-width:700px){body{padding:8px}.month-sheet{padding:12px}.report-header{gap:8px}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
       </style></head><body>${sections}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250));<\/script></body></html>`);
     printWindow.document.close();
@@ -2445,25 +2404,6 @@ async function renderRecycleBinPage(){
     }
 }
 document.getElementById('refreshRecycleBtn')?.addEventListener('click',renderRecycleBinPage);
-
-async function renderProductsPage(){
-  if(!isAdmin()) return;
-  const body=document.getElementById('productsBody'); if(!body) return;
-  let products=[];
-  try{ const snap=await getDocs(collection(db,'products')); snap.forEach(d=>products.push({id:d.id,...d.data()})); }
-   catch(e){ console.error('Product list failed to load:',e); body.innerHTML='<tr><td colspan="9" class="team-empty">Products could not be loaded. Please refresh or contact your administrator.</td></tr>'; return; }
-  window._products=products;
-  const draw=()=>{
-    const q=(document.getElementById('productSearch')?.value||'').trim().toLowerCase();
-    const items=products.filter(p=>!q||[p.sku,p.name,p.category].some(v=>String(v||'').toLowerCase().includes(q)));
-    body.innerHTML=items.length?items.map(p=>{const low=Number(p.stock||0)<=Number(p.lowStock||0);return `<tr><td>${p.imageUrl?`<img src="${escapeHtml(p.imageUrl)}" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">`:'<span style="color:var(--muted)">-</span>'}</td><td><strong>${escapeHtml(p.sku||'-')}</strong></td><td>${escapeHtml(p.name||'-')}</td><td>${escapeHtml(p.category||'-')}</td><td>${formatAmount(p.costPrice)}</td><td>${formatAmount(p.sellingPrice)}</td><td><strong>${Number(p.stock||0)}</strong></td><td><span class="team-status ${low?'off':'on'}">${low?'Low stock':'In stock'}</span></td><td><div class="team-actions"><button type="button" data-product-edit="${escapeHtml(p.id)}" title="Edit"><i class="fa-solid fa-pen"></i></button><button type="button" data-product-delete="${escapeHtml(p.id)}" title="Delete"><i class="fa-solid fa-trash"></i></button></div></td></tr>`}).join(''):'<tr><td colspan="9" class="team-empty">No products found.</td></tr>';
-    body.querySelectorAll('[data-product-edit]').forEach(b=>b.onclick=()=>{const p=products.find(x=>x.id===b.dataset.productEdit);if(!p)return;['Id','Sku','Name','Category','Image','Cost','Price','Stock','LowStock'].forEach(k=>{const el=document.getElementById('product'+k);if(el)el.value=k==='Id'?p.id:k==='Sku'?p.sku||'':k==='Name'?p.name||'':k==='Category'?p.category||'':k==='Image'?p.imageUrl||'':k==='Cost'?p.costPrice||0:k==='Price'?p.sellingPrice||0:k==='Stock'?p.stock||0:p.lowStock||0;});});
-    body.querySelectorAll('[data-product-delete]').forEach(b=>b.onclick=async()=>{const p=products.find(x=>x.id===b.dataset.productDelete);if(!p)return;if(!(await showProfessionalConfirm(`Delete ${p.name||p.sku||'this product'} permanently?`,'Delete product','Delete')))return;try{await deleteDoc(doc(db,'products',p.id));showAdminToast('Product deleted.','success');renderProductsPage();}catch(e){showAdminToast(e.message||'Could not delete product.','error')}});
-  };
-  const form=document.getElementById('productForm');
-  if(form&&!form.dataset.bound){form.dataset.bound='1';form.addEventListener('submit',async e=>{e.preventDefault();const data={sku:document.getElementById('productSku').value.trim().toUpperCase(),name:document.getElementById('productName').value.trim(),category:document.getElementById('productCategory').value.trim(),imageUrl:document.getElementById('productImage').value.trim(),costPrice:Number(document.getElementById('productCost').value||0),sellingPrice:Number(document.getElementById('productPrice').value||0),stock:Math.max(0,Number(document.getElementById('productStock').value||0)),lowStock:Math.max(0,Number(document.getElementById('productLowStock').value||0)),active:true,updatedAt:new Date().toISOString()};if(!data.sku||!data.name){showAdminToast('SKU and product name are required.','error');return}try{const id=document.getElementById('productId').value.trim();if(id)await updateDoc(doc(db,'products',id),data);else await setDoc(doc(db,'products',data.sku),{...data,createdAt:new Date().toISOString(),createdBy:currentUid()});showAdminToast('Product saved successfully.','success');form.reset();document.getElementById('productId').value='';document.getElementById('productLowStock').value='2';renderProductsPage();}catch(err){showAdminToast(err.message||'Could not save product.','error')}});document.getElementById('productReset')?.addEventListener('click',()=>{form.reset();document.getElementById('productId').value='';document.getElementById('productLowStock').value='2';});document.getElementById('productSearch')?.addEventListener('input',draw);}
-  draw();
-}
 
 function renderSettingsPage(){
     const container=document.getElementById('settingsPage');
