@@ -354,7 +354,7 @@ body.login-screen #msg { display: none !important; }
 
 /* Shared interaction, surface and notice layer */
 button, a, input, select, textarea { transition-duration: .16s; }
-button:active, .btn:active { transform: scale(.98); }
+button:active, .btn:active { transform: none; }
 body:not(.login-screen) .box, body:not(.login-screen) .table-box,
 body:not(.login-screen) .team-card, body:not(.login-screen) .chart-card,
 body:not(.login-screen) .activity-card, body:not(.login-screen) .ops-card,
@@ -397,7 +397,7 @@ html[data-theme="light"] body:not(.login-screen) .edit-modal h2 { color: var(--t
   position: fixed; inset: 0; z-index: 250000; display: grid; place-items: center;
   padding: 20px; background: var(--notice-overlay); backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px); opacity: 0; visibility: hidden;
-  pointer-events: none; transition: opacity .18s ease, visibility .18s ease;
+  pointer-events: none; transition: opacity .26s ease, visibility .26s ease;
 }
 .global-notice-layer[hidden] { display: none !important; }
 .global-notice-layer.is-visible { opacity: 1; visibility: visible; pointer-events: auto; }
@@ -407,7 +407,7 @@ html[data-theme="light"] body:not(.login-screen) .edit-modal h2 { color: var(--t
   border: 1px solid var(--border); border-radius: 20px; background: var(--bg-card);
   color: var(--text); box-shadow: var(--shadow-soft);
   transform: translateY(10px) scale(.96); opacity: 0;
-  transition: transform .24s cubic-bezier(.2,.8,.2,1), opacity .18s ease;
+  transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .28s ease;
 }
 .global-notice-layer.is-visible .global-notice { transform: translateY(0) scale(1); opacity: 1; }
 .global-notice-icon { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; font-size: 19px; }
@@ -421,10 +421,20 @@ html[data-theme="light"] body:not(.login-screen) .edit-modal h2 { color: var(--t
 .global-notice-close { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--field-bg); color: var(--muted); cursor: pointer; }
 .global-notice-close:hover { color: var(--text); border-color: var(--gold); }
 
+.corner-toast-host { position: fixed; z-index: 240000; right: 22px; bottom: 22px; width: min(390px,calc(100vw - 32px)); pointer-events: none; }
+.corner-toast { display: grid; grid-template-columns: 22px minmax(0,1fr) 32px; align-items: center; gap: 11px; padding: 13px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card); color: var(--text); box-shadow: var(--shadow-soft); font-size: 12px; line-height: 1.45; opacity: 0; transform: translateY(12px); transition: opacity .3s ease,transform .34s cubic-bezier(.2,.8,.2,1); pointer-events: auto; }
+.corner-toast.is-visible { opacity: 1; transform: translateY(0); }
+.corner-toast>i { font-size: 17px; color: var(--green); }
+.corner-toast[data-type="error"]>i { color: var(--red); }
+.corner-toast-close { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 9px; background: var(--field-bg); color: var(--muted); cursor: pointer; }
+.corner-toast-close:hover { color: var(--text); border-color: var(--gold); }
+@media(max-width:700px) { .corner-toast-host { right: 12px; bottom: calc(82px + env(safe-area-inset-bottom)); width: min(390px,calc(100vw - 24px)); } }
+
 /* Give each top-level workspace page breathing room from the fixed sidebar. */
 main > .page { box-sizing: border-box; min-width: 0; padding: 24px 28px; }
 #auditPage .table-box { min-width: 0; overflow: hidden; }
-#auditPage .table-container { overflow: auto; overscroll-behavior: contain; }
+#auditPage .table-container { max-height: min(64vh,680px); min-height: 260px; overflow: auto !important; overscroll-behavior: contain; scrollbar-gutter: stable; }
+#auditPage .table-container thead th { position: sticky; top: 0; z-index: 3; }
 #auditPage table { min-width: 880px; table-layout: fixed; }
 #auditPage th:nth-child(1), #auditPage td:nth-child(1) { width: 150px; }
 #auditPage th:nth-child(2), #auditPage td:nth-child(2) { width: 180px; }
@@ -441,23 +451,61 @@ main > .page { box-sizing: border-box; min-width: 0; padding: 24px 28px; }
 #auditPage .audit-empty-detail { color: var(--muted); }
 @media(max-width:700px) { main > .page { padding: 15px 13px; } }
 
+/* Invoice print action matches the app's champagne and navy controls. */
+body:not(.login-screen) .invoicePagePrintBtn {
+  display: inline-flex !important; align-items: center; justify-content: center; gap: 8px;
+  min-height: 38px; padding: 7px 12px !important; border: 1px solid rgba(214,184,117,.42);
+  border-radius: 10px; background: linear-gradient(135deg,#e4c878,#c4a04f) !important;
+  color: #172235 !important; font-size: 11px; font-weight: 800; letter-spacing: .01em;
+  box-shadow: 0 5px 14px rgba(159,126,55,.17); transition: transform .24s ease,box-shadow .24s ease,filter .24s ease;
+}
+body:not(.login-screen) .invoicePagePrintBtn i {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px;
+  background: rgba(23,34,53,.1); font-size: 11px;
+}
+body:not(.login-screen) .invoicePagePrintBtn:hover { transform: translateY(-2px); filter: brightness(1.05); box-shadow: 0 8px 18px rgba(159,126,55,.25); }
+body:not(.login-screen) .invoicePagePrintBtn:active { transform: translateY(0); }
+
 /* Motion is shared and restrained across all screens and dialogs. */
 @keyframes app-page-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes app-skeleton-shimmer { from { background-position: 120% 0; } to { background-position: -20% 0; } }
-@keyframes app-click-feedback { 0% { scale: 1; } 38% { scale: .96; } 72% { scale: 1.025; } 100% { scale: 1; } }
-.click-feedback { animation: app-click-feedback .22s cubic-bezier(.2,.8,.2,1); transform-origin: center; }
-button, a[href], [role="button"], select, summary { transition: transform .16s ease, color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease; }
-button:active, a[href]:active, [role="button"]:active, select:active, summary:active { scale: .975; }
-.page.page-enter { animation: app-page-enter .18s ease both; }
+@keyframes app-click-feedback { 0% { transform: scale(1); } 42% { transform: scale(.985); } 100% { transform: scale(1); } }
+.click-feedback { animation: app-click-feedback .3s cubic-bezier(.2,.8,.2,1); transform-origin: center; }
+button, a[href], [role="button"], select, summary { transition: transform .24s ease, color .24s ease, background-color .24s ease, border-color .24s ease, box-shadow .24s ease; }
+button:active, a[href]:active, [role="button"]:active, select:active, summary:active { scale: 1; }
+.page.page-enter { animation: app-page-enter .32s cubic-bezier(.2,.8,.2,1) both; }
 .quick-order-modal-backdrop, .edit-modal-backdrop, .order-view-backdrop,
 .logout-modal-backdrop, .command-backdrop, .professional-confirm-backdrop {
-  animation: app-page-enter .18s ease both;
+  animation: app-page-enter .28s cubic-bezier(.2,.8,.2,1) both;
 }
 .table-container tbody tr, .team-table tbody tr, .sales-table tbody tr { transition: background-color .16s ease; }
 .skeleton-block { color: transparent !important; border-radius: 8px; background: linear-gradient(100deg,var(--bg-card) 25%,var(--bg-hover) 45%,var(--bg-card) 65%); background-size: 220% 100%; animation: app-skeleton-shimmer 1.25s ease-in-out infinite; }
 @media (max-width: 560px) { .global-notice-layer { padding: 16px; } .global-notice { grid-template-columns: 40px minmax(0,1fr) 32px; gap: 11px; padding: 16px; border-radius: 17px; } .global-notice-icon { width: 40px; height: 40px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-  .click-feedback { animation: none !important; }
+  /* Keep short user initiated feedback, even when ambient motion is reduced. */
+  .click-feedback { animation: app-click-feedback .26s ease-out 1 both !important; animation-duration: .26s !important; }
+  button, a[href], [role="button"], select, summary { transition-duration: .2s !important; }
+  .page.page-enter { animation-duration: .24s !important; }
+  .quick-order-modal-backdrop, .edit-modal-backdrop, .order-view-backdrop,
+  .logout-modal-backdrop, .command-backdrop, .professional-confirm-backdrop { animation-duration: .22s !important; }
   #adminBootLoading .boot-spinner { animation: app-boot-spin .8s linear infinite !important; }
 }
+
+/* Light-theme cleanup for workspace startup and the remaining dark-only panels. */
+html[data-theme="light"] #adminBootLoading { background: rgba(244,246,249,.9) !important; }
+html[data-theme="light"] #adminBootLoading .boot-card { background: rgba(255,255,255,.96) !important; border-color: var(--border) !important; color: var(--text) !important; box-shadow: 0 24px 70px rgba(21,34,52,.14) !important; }
+html[data-theme="light"] #adminBootLoading .boot-spinner { border-color: rgba(169,136,60,.18) !important; border-top-color: var(--gold) !important; border-right-color: #547fbd !important; }
+html[data-theme="light"] body:not(.login-screen) .quick-edit-row { background: #fff !important; border-color: var(--border) !important; color: var(--text) !important; }
+html[data-theme="light"] body:not(.login-screen) .quick-edit-row strong { color: var(--text) !important; }
+html[data-theme="light"] body:not(.login-screen) .quick-edit-row small { color: var(--muted) !important; }
+html[data-theme="light"] body:not(.login-screen) .quick-order-close { background: #f3f5f8 !important; border-color: var(--border) !important; color: var(--text) !important; }
+html[data-theme="light"] body:not(.login-screen) .quick-order-modal-header h2 { color: var(--text) !important; }
+html[data-theme="light"] #auditPage .table-container { max-height: min(64vh,680px); min-height: 260px; overflow: auto !important; scrollbar-color: #b5bfcc #f1f4f7; }
+html[data-theme="light"] #auditPage thead th { position: sticky; top: 0; z-index: 3; background: #eef2f6 !important; }
+html[data-theme="light"] .sales-table th:nth-child(1),
+html[data-theme="light"] .sales-table th:nth-child(2) { background: #eef2f6 !important; color: #536174 !important; }
+html[data-theme="light"] .sales-table td:nth-child(1),
+html[data-theme="light"] .sales-table td:nth-child(2) { background: #fff !important; color: var(--text) !important; }
+html[data-theme="light"] .sales-table tbody tr:hover td:nth-child(1),
+html[data-theme="light"] .sales-table tbody tr:hover td:nth-child(2) { background: #f7f8fa !important; }
