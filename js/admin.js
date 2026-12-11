@@ -84,6 +84,14 @@ function canAssignOrders(){return isManager();}
 function currentActor(){return {uid:currentUid(),name:window.currentProfile?.name||auth.currentUser?.email||'Member',role:userRole()};}
 async function writeAudit(action,orderId='',details={}){try{const a=currentActor(),teamId=userRole()==='manager'?a.uid:(window.currentProfile?.managerUid||window.currentProfile?.teamId||window.currentProfile?.leaderUid||a.uid),leaderUid=userRole()==='team_leader'?a.uid:(window.currentProfile?.leaderUid||a.uid);await addDoc(collection(db,'auditLogs'),{action,orderId:String(orderId||''),details,actorUid:a.uid,actorName:a.name,actorRole:a.role,teamId,managerUid:teamId,leaderUid,at:new Date().toISOString()});}catch(e){console.warn('Audit log failed',e);}}
 function currentUid(){return auth.currentUser?.uid||'';}
+function removeModalWithAnimation(element,onRemoved=()=>{}){
+    if(!element?.isConnected){onRemoved();return;}
+    const finish=()=>{if(!element.isConnected)return;element.remove();onRemoved();};
+    if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){finish();return;}
+    element.classList.add('is-closing');
+    element.addEventListener('animationend',event=>{if(event.target===element)finish();},{once:true});
+    window.setTimeout(finish,260);
+}
 async function customerRecordId(ownerUid,phone){
     const normalized=String(phone||'').replace(/\D/g,'');
     const bytes=new TextEncoder().encode(`${ownerUid}:${normalized}`);
@@ -317,7 +325,6 @@ function setDefaultOrderDates(){
     }
 }
 
-async function syncPublicOrder(){ }
 async function getOrderRecord(orderId){
     const id=String(orderId||'').trim().toUpperCase();
     if(!id) return null;
@@ -406,7 +413,7 @@ function syncBuilderTotal(){const amount=document.getElementById('totalAmount');
 async function setupOrderItemsBuilder(){
  const add=document.getElementById('addOrderItemBtn'); if(!add||add.dataset.bound)return; add.dataset.bound='1';
  try{const snap=await getDocs(collection(db,'products'));orderProductCatalogue=[];snap.forEach(d=>{const p=d.data()||{};if(p.active!==false)orderProductCatalogue.push({id:d.id,...p})});}catch(e){console.warn('Product catalogue unavailable',e)}
- add.addEventListener('click',async()=>{if(!orderProductCatalogue.length){showAdminToast('No active products found. Add products in Products first.','error');return}const modal=document.createElement('div');modal.className='quick-order-modal-backdrop';modal.innerHTML=`<div class="quick-order-modal" style="max-width:460px"><div class="quick-order-modal-header"><h2><i class="fa-solid fa-box"></i> Add Product</h2><button class="quick-order-close" type="button"><i class="fa-solid fa-xmark"></i></button></div><div class="team-field"><label>Product</label><select id="pickProduct" style="width:100%;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--bg-main);color:var(--text);padding:0 10px">${orderProductCatalogue.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.sku||'')} Ã¢â‚¬â€ ${escapeHtml(p.name||'')} · ${formatAmount(p.sellingPrice)}</option>`).join('')}</select></div><div class="team-field"><label>Quantity</label><input id="pickQty" type="number" min="1" value="1"></div><button id="confirmAddProduct" class="btn" type="button"><i class="fa-solid fa-plus"></i> Add to Order</button></div>`;document.body.appendChild(modal);const close=()=>modal.remove();modal.querySelector('.quick-order-close').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};modal.querySelector('#confirmAddProduct').onclick=()=>{const p=orderProductCatalogue.find(x=>x.id===modal.querySelector('#pickProduct').value);const q=Math.max(1,Number(modal.querySelector('#pickQty').value)||1);if(!p)return;const existing=draftOrderItems.find(x=>x.productId===p.id);if(existing)existing.quantity+=q;else draftOrderItems.push({productId:p.id,sku:p.sku||'',name:p.name||'',price:Number(p.sellingPrice)||0,quantity:q});close();renderOrderItems();syncBuilderTotal()};});
+ add.addEventListener('click',async()=>{if(!orderProductCatalogue.length){showAdminToast('No active products found. Add products in Products first.','error');return}const modal=document.createElement('div');modal.className='quick-order-modal-backdrop';modal.innerHTML=`<div class="quick-order-modal" style="max-width:460px"><div class="quick-order-modal-header"><h2><i class="fa-solid fa-box"></i> Add Product</h2><button class="quick-order-close" type="button"><i class="fa-solid fa-xmark"></i></button></div><div class="team-field"><label>Product</label><select id="pickProduct" style="width:100%;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--bg-main);color:var(--text);padding:0 10px">${orderProductCatalogue.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.sku||'')} Ã¢â‚¬â€ ${escapeHtml(p.name||'')} · ${formatAmount(p.sellingPrice)}</option>`).join('')}</select></div><div class="team-field"><label>Quantity</label><input id="pickQty" type="number" min="1" value="1"></div><button id="confirmAddProduct" class="btn" type="button"><i class="fa-solid fa-plus"></i> Add to Order</button></div>`;document.body.appendChild(modal);const close=()=>removeModalWithAnimation(modal);modal.querySelector('.quick-order-close').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};modal.querySelector('#confirmAddProduct').onclick=()=>{const p=orderProductCatalogue.find(x=>x.id===modal.querySelector('#pickProduct').value);const q=Math.max(1,Number(modal.querySelector('#pickQty').value)||1);if(!p)return;const existing=draftOrderItems.find(x=>x.productId===p.id);if(existing)existing.quantity+=q;else draftOrderItems.push({productId:p.id,sku:p.sku||'',name:p.name||'',price:Number(p.sellingPrice)||0,quantity:q});close();renderOrderItems();syncBuilderTotal()};});
  renderOrderItems();
 }
 
@@ -971,7 +978,7 @@ function openEditOrder(order){
     modal.querySelector('#editStatus').value=normalizeOrderStatus(order.status);
     const editSaveButton=modal.querySelector('#editOrderForm [type="submit"]');editSaveButton.disabled=true;
     populateEditOrderAssignments(modal,order).then(()=>{editSaveButton.disabled=false;}).catch(error=>{console.error('Order assignment options failed',error);showAdminToast('Could not load staff assignment options. Please close and try again.','error');});
-    const close = () => { modal.remove(); document.body.classList.remove('modal-open'); };
+    const close = () => removeModalWithAnimation(modal,()=>document.body.classList.remove('modal-open'));
     modal.querySelector('.close-edit-btn').addEventListener('click', close);
     modal.addEventListener('click', event => { if(event.target === modal) close(); });
     modal.querySelector('#editCustomer')?.focus({preventScroll:true});
@@ -1081,7 +1088,7 @@ function openViewOrder(order){
       <footer class="order-view-footer"><button class="order-view-print" type="button"><i class="fa-solid fa-file-invoice"></i> Print invoice</button><button class="order-view-edit" type="button"><i class="fa-solid fa-pen-to-square"></i> Edit order</button></footer>
     </section>`;
     document.body.appendChild(modal);
-    const close=()=>{modal.remove();document.removeEventListener('keydown',onKey);};
+    const close=()=>removeModalWithAnimation(modal,()=>document.removeEventListener('keydown',onKey));
     const onKey=event=>{if(event.key==='Escape')close();};
     modal.querySelector('.order-view-close').addEventListener('click',close);
     modal.addEventListener('click',event=>{if(event.target===modal)close();});
@@ -1466,8 +1473,7 @@ function updateDashboardCharts(orders, periodDays = 7){
         const holder=modal._holder;
         const node=modal.querySelector('.quick-moved-box');
         if(holder && node){ holder.parentNode.insertBefore(node,holder); }
-        modal.remove();
-        document.body.classList.remove('modal-open');
+        removeModalWithAnimation(modal,()=>document.body.classList.remove('modal-open'));
     }
     function openQuickOrderForm(mode){
         closeQuickOrderModal();
@@ -1544,7 +1550,7 @@ function showProfessionalConfirm(message,title='Please confirm',confirmLabel='Co
     const existing=document.getElementById('professionalConfirmModal'); if(existing) existing.remove();
     const modal=document.createElement('div'); modal.id='professionalConfirmModal'; modal.className='quick-order-modal-backdrop professional-confirm-backdrop';
     modal.innerHTML=`<div class="quick-order-modal" style="max-width:520px" role="dialog" aria-modal="true"><div class="quick-order-modal-header"><h2><i class="fa-solid fa-circle-question"></i>${escapeHtml(title)}</h2><button class="quick-order-close" type="button" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div><p style="color:#CBD5E1;line-height:1.6;margin-bottom:22px">${escapeHtml(message)}</p><div style="display:flex;justify-content:flex-end;gap:10px"><button class="btn" id="professionalConfirmCancel" type="button" style="background:#334155">Cancel</button><button class="btn" id="professionalConfirmOk" type="button">${escapeHtml(confirmLabel)}</button></div></div>`;
-    document.body.appendChild(modal); const finish=v=>{modal.remove();resolve(v)};
+    document.body.appendChild(modal); let settled=false; const finish=v=>{if(settled)return;settled=true;removeModalWithAnimation(modal,()=>resolve(v));};
     modal.querySelector('.quick-order-close').onclick=()=>finish(false); modal.querySelector('#professionalConfirmCancel').onclick=()=>finish(false); modal.querySelector('#professionalConfirmOk').onclick=()=>finish(true); modal.onclick=e=>{if(e.target===modal)finish(false)};
     modal.querySelector('#professionalConfirmCancel').focus();
   });
@@ -1614,7 +1620,7 @@ function renderNotifications(orders){
         visible.forEach(item=>{
             const button=document.createElement('button');button.type='button';button.className='notification-item';button.dataset.notificationOrder=item.order?.id||'';button.dataset.unread=String(!readIds.has(item.id));
             button.innerHTML=`<i class="fa-solid ${item.icon}" aria-hidden="true"></i><span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></span>${!readIds.has(item.id)?'<b class="notification-unread-dot" aria-label="Unread"></b>':''}`;
-            button.addEventListener('click',()=>{panel.hidden=true;document.getElementById('notificationBtn')?.setAttribute('aria-expanded','false');if(item.type==='discarded'){document.querySelector('.menu a[data-page="recycle"]')?.click();return;}const order=(window._orders||[]).find(entry=>entry.id===item.order.id);if(order)openEditOrder(order);else document.querySelector('.menu a[data-page="orders"]')?.click();});
+            button.addEventListener('click',()=>{window._setNotificationPanelOpen?.(false);if(item.type==='discarded'){document.querySelector('.menu a[data-page="recycle"]')?.click();return;}const order=(window._orders||[]).find(entry=>entry.id===item.order.id);if(order)openEditOrder(order);else document.querySelector('.menu a[data-page="orders"]')?.click();});
             panel.appendChild(button);
         });
     }
@@ -1731,19 +1737,34 @@ function setupAdminControls(){
     const notificationBtn=document.getElementById('notificationBtn');
     const panel=document.getElementById('notificationPanel');
     const badge=document.getElementById('notificationBadge');
+    let notificationCloseTimer=0;
+    const setNotificationPanelOpen=open=>{
+        if(!panel)return;
+        clearTimeout(notificationCloseTimer);
+        if(open){
+            panel.hidden=false;panel.classList.remove('is-closing');
+            requestAnimationFrame(()=>panel.classList.add('is-open'));
+            notificationBtn?.setAttribute('aria-expanded','true');
+            return;
+        }
+        if(panel.hidden)return;
+        panel.classList.remove('is-open');panel.classList.add('is-closing');
+        notificationBtn?.setAttribute('aria-expanded','false');
+        notificationCloseTimer=window.setTimeout(()=>{panel.hidden=true;panel.classList.remove('is-closing');},190);
+    };
+    window._setNotificationPanelOpen=setNotificationPanelOpen;
     notificationBtn?.addEventListener('click',()=>{
-        if(!panel) return; renderNotifications(window._orders||[]); panel.hidden=!panel.hidden; notificationBtn.setAttribute('aria-expanded',String(!panel.hidden));
+        if(!panel) return; renderNotifications(window._orders||[]); setNotificationPanelOpen(panel.hidden);
     });
     document.getElementById('markNotificationsRead')?.addEventListener('click',()=>{
         const read=getNotificationReadIds();
         const all=new Set([...read,...(window._notificationItems||[]).map(item=>item.id)]);
         localStorage.setItem(`notification-read:${currentUid()}`,JSON.stringify([...all]));
         renderNotifications(window._orders||[]);
-        if(panel)panel.hidden=true;
-        notificationBtn?.setAttribute('aria-expanded','false');
+        setNotificationPanelOpen(false);
     });
-    document.addEventListener('click',e=>{ if(panel && !panel.hidden && !panel.contains(e.target) && !notificationBtn?.contains(e.target)){ panel.hidden=true; notificationBtn?.setAttribute('aria-expanded','false'); } });
-    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel&&!panel.hidden){panel.hidden=true;notificationBtn?.setAttribute('aria-expanded','false');notificationBtn?.focus();}});
+    document.addEventListener('click',e=>{ if(panel && !panel.hidden && !panel.contains(e.target) && !notificationBtn?.contains(e.target))setNotificationPanelOpen(false); });
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel&&!panel.hidden){setNotificationPanelOpen(false);notificationBtn?.focus();}});
 
     const mobileBtn=document.querySelector('.mobile-menu-btn');
     const sidebar=document.querySelector('aside');
@@ -2125,7 +2146,7 @@ function openStaffAccountEditor(user,users){
     }
     const updateAssignmentFields=()=>{if(actorRole!=='admin'){modal.querySelector('#staffEditManagerWrap').hidden=true;modal.querySelector('#staffEditLeaderWrap').hidden=actorRole==='team_leader'||roleSelect.value!=='user';return;}const assigning=['team_leader','user'].includes(roleSelect.value);modal.querySelector('#staffEditManagerWrap').hidden=!assigning;modal.querySelector('#staffEditLeaderWrap').hidden=roleSelect.value!=='user';};
     roleSelect.addEventListener('change',updateAssignmentFields);managerSelect.addEventListener('change',fillLeaders);updateAssignmentFields();
-    const close=()=>modal.remove();modal.querySelector('.quick-order-close').onclick=close;modal.querySelector('#staffEditCancel').onclick=close;modal.addEventListener('click',event=>{if(event.target===modal)close();});
+    const close=()=>removeModalWithAnimation(modal);modal.querySelector('.quick-order-close').onclick=close;modal.querySelector('#staffEditCancel').onclick=close;modal.addEventListener('click',event=>{if(event.target===modal)close();});
     modal.querySelector('#staffAccountEditForm').addEventListener('submit',async event=>{
         event.preventDefault();const role=roleSelect.value,managerUid=role==='manager'||role==='admin'?user.uid:(managerSelect.value||currentUid()),leaderUid=role==='team_leader'||role==='manager'||role==='admin'?user.uid:(leaderSelect.value||managerUid);
         const changes={name:modal.querySelector('#staffEditName').value.trim(),role,teamId:managerUid,managerUid,leaderUid,commissionRate:Number(modal.querySelector('#staffEditCommission').value||0),active:modal.querySelector('#staffEditActive').checked};
